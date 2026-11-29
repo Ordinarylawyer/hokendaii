@@ -1,0 +1,11 @@
+{
+  "name": "hokendaii",
+  "private": true,
+  "description": "交通事故 各種保険代位・求償関係計算機（ブラウザの中だけで動く静的 Web アプリ）",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "build-data": "node tools/build-data.mjs"
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "_meta": {
+    "description": "判例の数字を再現するテストケース（金額は円）。",
+    "as_of": "2026-11-29",
+    "note": "遅延損害金の日数計算は事件により方式が異なる（エンジンの dayCount で切替）"
+  },
+  "cases": [
+    {
+      "id": "T-H22-09-13",
+      "source": "H22-09-13",
+      "basis": "最判解民事篇平成22年度553頁以下（綿引万里子＝岡田伸太）注2、判タ1337号93頁（コメント）",
+      "input": {
+        "accident_date": "2002-03-06",
+        "rate": 0.05,
+        "damage_total": 98731606,
+        "negligence": 0,
+        "payments": [
+          {
+            "date": "2005-03-30以前",
+            "type": "任意保険（元本充当・遅延損害金免除の黙示の合意）",
+            "amount": 13316613
+          },
+          {
+            "date": "2005-03-30以前",
+            "type": "労災 療養給付・休業給付",
+            "amount": 18884263
+          },
+          {
+            "date": "2005-03-30以前",
+            "type": "障害基礎年金・障害厚生年金",
+            "amount": 3923327
+          },
+          {
+            "date": "2005-03-31",
+            "type": "自賠責（法定充当）",
+            "amount": 22190000
+          },
+          {
+            "date": "2005-04-01以後",
+            "type": "障害給付・障害基礎年金・障害厚生年金（支給確定分を含む）",
+            "amount": 7761687
+          }
+        ]
+      },
+      "expected": {
+        "principal_before_jibai": 62607403,
+        "interest_to_jibai": 9614095,
+        "principal_after_jibai": 50031498,
+        "principal_final": 42269811
+      },
+      "day_count": "(終期−始期)日÷365（始期を含まない）、円未満切捨て",
+      "engine_test": "tests/engine.mjs"
+    },
+    {
+      "id": "T-H24-02-20",
+      "source": "H24-02-20",
+      "input": {
+        "damage_total": 78282219,
+        "victim_negligence": 0.1,
+        "paid_before": [
+          {
+            "payer": "公立学校共済組合",
+            "amount": 1239297
+          },
+          {
+            "payer": "加害車両保有者",
+            "amount": 7930904
+          }
+        ],
+        "jinsho_paid": 58246898,
+        "jinsho_paid_date": "2007-10-25",
+        "accident_date": "2005-05-01"
+      },
+      "expected": {
+        "after_negligence": 70453997,
+        "remaining_principal_before_jinsho": 61283796,
+        "jinsho_subrogation": 50418676,
+        "remaining_principal_after_jinsho": 10865120
+      },
+      "note": "遅延損害金は残元本6128万3796円に対し事故日から保険金支払日まで年5分。保険会社はこれを代位しない。",
+      "day_count": "満年数＋残日数（始期を含む）÷365。残元本6128万3796円に対する事故日から保険金支払日までの遅延損害金762万2696円（判決は二分の1ずつ381万1348円）で検算",
+      "engine_test": "tests/engine.mjs"
+    },
+    {
+      "id": "T-R07-07-04",
+      "source": "R07-07-04",
+      "input": {
+        "damage_total": 9412961,
+        "predisposition_reduction": 0.3,
+        "victim_negligence": 0.2,
+        "paid_before": [
+          {
+            "payer": "加害者",
+            "amount": 800000
+          }
+        ],
+        "jinsho_paid": 6663789,
+        "predisposition_clause": true
+      },
+      "expected": {
+        "after_predisposition": 6589073,
+        "after_negligence": 5271258,
+        "remaining_claim": 4471258,
+        "jinsho_subrogation_range": 5345974,
+        "victim_claim_after_subrogation": 0
+      },
+      "engine_test": "tests/engine.mjs"
+    },
+    {
+      "id": "T-H10-09-10",
+      "source": "H10-09-10",
+      "input": {
+        "medical_cost_total": 967650,
+        "copay": 290295,
+        "insurer_share": 677355,
+        "victim_negligence": 0.7,
+        "jibai_payments": [
+          {
+            "date": "1988-10-19",
+            "amount": 200000,
+            "kind": "仮渡金"
+          },
+          {
+            "date": "1989-02-17",
+            "amount": 400000
+          },
+          {
+            "date": "1989-03-15",
+            "amount": 400000
+          },
+          {
+            "date": "1989-05-11",
+            "amount": 200000
+          }
+        ],
+        "treatment_period": [
+          "1988-09-04",
+          "1989-04-08"
+        ],
+        "assumed_claim_total": 1200000
+      },
+      "expected": {
+        "insurer_claim_after_negligence": 203206,
+        "min_subrogation_if_claim_total_1200000": 200000
+      },
+      "note": "判決が示した仮定計算。療養の給付の日ごとの内訳が必要なので、入力は給付日別に設問を作る。"
+    },
+    {
+      "id": "T-H16-12-20",
+      "source": "H16-12-20",
+      "input": {
+        "accident_date": "1999-02-24",
+        "jibai_paid": 30003800,
+        "jibai_paid_date": "2001-02-28",
+        "rate": 0.05
+      },
+      "expected": {
+        "rule": "自賠責保険金はまず事故日から支払日までの遅延損害金に充当し、残りを元本に充当する"
+      },
+      "note": "差戻しのため金額の結論はない。充当順序の確認用。"
+    },
+    {
+      "id": "T-R04-03-24",
+      "source": "R04-03-24",
+      "engine_test": "tests/engine.mjs",
+      "input": {
+        "accident_date": "2017-04-25",
+        "rate": 0.05,
+        "damage_total_excluding_attorney": 3411398,
+        "negligence": 0.3,
+        "payments": [
+          {
+            "date": "2017年6月までに",
+            "type": "対人賠償保険金（元本充当・免除）",
+            "amount": 238237
+          },
+          {
+            "date": "2018-03-12",
+            "type": "自賠責 後遺障害（法定充当）",
+            "amount": 750000
+          },
+          {
+            "date": "2018-05-15まで",
+            "type": "人傷保険金",
+            "amount": 146683
+          },
+          {
+            "date": "2018-05-30",
+            "type": "人傷保険金",
+            "amount": 963498
+          },
+          {
+            "date": "その後",
+            "type": "人傷社の自賠責回収",
+            "amount": 835110
+          }
+        ],
+        "attorney": 140000
+      },
+      "expected": {
+        "after_negligence": 2387979,
+        "jinsho_subrogation_range": 86762,
+        "principal": 1407804,
+        "interest_unpaid_to_2018-05-30": 16174,
+        "judgment_total": 1563978
+      },
+      "day_count": "事故日を含めて数え、弁済日の翌日から次の区間を数える（accident_incl）"
+    },
+    {
+      "id": "T-R05-10-16",
+      "source": "R05-10-16",
+      "engine_test": "tests/engine.mjs",
+      "input": {
+        "accident_date": "2016-05-02",
+        "rate": 0.05,
+        "negligence": 0.3,
+        "rounding": "切捨て",
+        "X1": {
+          "damage_after_inheritance_split": 44926406,
+          "jinsho_within_limit": {
+            "date": "2016-12-28",
+            "amount": 15000000
+          },
+          "excess_payment": {
+            "date": "2017-11-17",
+            "amount": 15000000
+          }
+        },
+        "X2": {
+          "damage_after_inheritance_split": 14808802,
+          "jinsho_within_limit": {
+            "date": "2016-12-28",
+            "amount": 5000000
+          },
+          "excess_payment": {
+            "date": "2017-11-17",
+            "amount": 5000000
+          }
+        }
+      },
+      "expected": {
+        "X1": {
+          "after_negligence": 31448484,
+          "subrogation": 1522078,
+          "interest_to_jinsho": 1035394,
+          "interest_to_excess": 1328206,
+          "principal": 17290006
+        },
+        "X2": {
+          "after_negligence": 10366161,
+          "subrogation": 557359,
+          "principal": 5585430
+        }
+      },
+      "day_count": "事故日を含め、うるう年の日は366日で割る（accident_incl_leap）"
+    }
+  ]
+}

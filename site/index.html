@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 入力を外に出さないための約束: 外部との通信（fetch・XHR・WebSocket 等）を禁止し、読み込むのはこのサイトのファイルだけにする -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hokendaii　交通事故 各種保険代位・求償関係計算機</title>
+<meta name="description" content="交通事故の損害賠償で、自賠責・任意保険・労災・公的年金・健康保険・介護保険・人身傷害保険の充当・代位・求償の関係を、最高裁判例に沿って計算し、図で示します。未解決の論点は案を切り替えて比べられます。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="hokendaii　交通事故 各種保険代位・求償関係計算機">
+<meta property="og:description" content="自賠責・任意保険・労災・公的年金・健康保険・介護保険・人身傷害保険の充当・代位・求償を、最高裁判例に沿って計算し、図で示します。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
+<meta property="og:url" content="https://ordinarylawyer.github.io/hokendaii/">
+<meta property="og:image" content="https://ordinarylawyer.github.io/hokendaii/og-image.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="hokendaii 交通事故 各種保険代位・求償関係計算機：傘と矢印のアイコンと、アプリ名・対応する保険の説明">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="favicon.svg" alt="" width="34" height="34"><span>hokendaii<small>交通事故 各種保険代位・求償関係計算機</small></span></div>
+  <div class="right noprint">
+    <a class="btn light" href="https://github.com/Ordinarylawyer/hokendaii/blob/main/docs/spec.md" target="_blank" rel="noopener noreferrer" title="判例の整理・未解決の論点・計算の手順">計算の考え方</a>
+    <button class="btn light" data-act="load">JSON を読み込む</button>
+    <button class="btn light" data-act="save">JSON に保存</button>
+    <button class="btn light" data-act="saveAnon">名前等を消した JSON を保存</button>
+    <button class="btn light" data-act="print">印刷</button>
+    <button class="btn light" data-act="clear">すべて消す</button>
+    <input type="file" id="loadfile" accept=".json,application/json" hidden>
+  </div>
+</header>
+<p class="privacy">入力した情報はこのブラウザの中だけで扱います。サーバーへの送信・保存も、サーバーからのデータの取得もしません（閉じると消えます）。続きをするときは「JSON に保存」で手元に保存し、「JSON を読み込む」で戻します。「名前等を消した JSON を保存」は、誤りの報告や改善の提案に入力例を添えるときのためのもので、見出し・メモ・内訳のメモを消して保存します（金額・日付はそのまま残ります）。</p>
+<main class="layout">
+  <div id="form" class="form-col"><noscript>JavaScript を有効にしてください。</noscript></div>
+  <div class="result-col"><section class="card result"><h2>結果</h2><div id="result"></div></section></div>
+</main>
+<p class="license">© 2026 Ordinarylawyer ／ プログラム: MIT License ／ <a href="https://github.com/Ordinarylawyer/hokendaii" target="_blank" rel="noopener noreferrer">GitHub（ソース・誤りの報告・改善の提案）</a> ／ 未解決の論点を含みます。計算の結果は、利用者の責任で確かめてから使ってください。</p>
+<script type="module" src="js/app/main.mjs"></script>
+</body>
+</html>

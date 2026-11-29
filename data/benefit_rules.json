@@ -1,0 +1,541 @@
+{
+  "_meta": {
+    "description": "給付の種類ごとのルール表。basis_type: holding=判例が直接判示 / applied=判示の基準を当てはめた整理 / statute=条文 / open=未解決（open_issue を参照）",
+    "as_of": "2026-11-29",
+    "damage_categories": {
+      "positive": [
+        "治療費",
+        "付添看護費",
+        "入院雑費",
+        "通院交通費",
+        "介護費",
+        "葬儀費",
+        "その他積極損害"
+      ],
+      "negative": [
+        "休業損害",
+        "後遺障害逸失利益",
+        "死亡逸失利益"
+      ],
+      "solatium": [
+        "傷害慰謝料",
+        "後遺障害慰謝料",
+        "死亡慰謝料",
+        "近親者固有慰謝料"
+      ],
+      "attorney": [
+        "弁護士費用"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "jibai",
+      "payer": "自賠責保険",
+      "benefit": "保険金・損害賠償額・仮渡金",
+      "deductible_from": "ALL",
+      "not_deductible_from": [],
+      "negligence_order": "after_negligence",
+      "application": "OPTION:法定充当（遅延損害金→元本）／元本充当＋充当額に対する事故日から支払日までの確定遅延損害金の請求（被害者側の主張による）",
+      "filled_at": "payment_date",
+      "subrogation": null,
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "H10-09-10",
+          "point": "内訳は便宜上の計算根拠。請求権全体が消滅。仮渡金も同じ"
+        },
+        {
+          "type": "holding",
+          "ref": "H16-12-20",
+          "point": "遅延損害金に先に充当"
+        }
+      ]
+    },
+    {
+      "id": "nini_uchibarai",
+      "payer": "任意保険（対人賠償）",
+      "benefit": "内払・一括払",
+      "deductible_from": "ALL",
+      "not_deductible_from": [],
+      "negligence_order": "after_negligence",
+      "application": "OPTION:法定充当（遅延損害金→元本）／元本充当＋充当額に対する事故日から支払日までの確定遅延損害金の請求（被害者側の主張による）",
+      "filled_at": "payment_date",
+      "subrogation": null,
+      "basis": [
+        {
+          "type": "statute",
+          "ref": "民法489条1項",
+          "point": "費用・利息・元本の順。充当合意があればそれによる"
+        }
+      ],
+      "note": "対人保険金は人損全体に充てる。過失相殺の結果、治療費として払われた分が過払いになれば他の人損費目に充てる"
+    },
+    {
+      "id": "rosai_ryoyo",
+      "payer": "労災保険",
+      "benefit": "療養（補償）給付",
+      "deductible_from": "OPEN:U10（治療費のみ／入院雑費・付添看護費・通院交通費等の療養関連の積極損害にも及ぶ）",
+      "negligence_order": "before_deduction_negligence",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "subrogation": {
+        "law": "労災保険法12条の4第1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        },
+        {
+          "type": "holding",
+          "ref": "H01-04-11",
+          "point": "控除前相殺"
+        },
+        {
+          "type": "holding",
+          "ref": "H22-09-13"
+        }
+      ],
+      "open_issue": "U10",
+      "note": ""
+    },
+    {
+      "id": "rosai_kyugyo",
+      "payer": "労災保険",
+      "benefit": "休業（補償）給付・傷病（補償）年金",
+      "deductible_from": "NEGATIVE",
+      "not_deductible_from": [
+        "POSITIVE",
+        "SOLATIUM"
+      ],
+      "negligence_order": "before_deduction_negligence",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "subrogation": {
+        "law": "労災保険法12条の4第1項",
+        "limit": "給付の価額"
+      },
+      "open_issue": "U1",
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "S62-07-10"
+        },
+        {
+          "type": "holding",
+          "ref": "H01-04-11"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "rosai_shogai",
+      "payer": "労災保険",
+      "benefit": "障害（補償）年金・一時金",
+      "deductible_from": "NEGATIVE",
+      "not_deductible_from": [
+        "POSITIVE",
+        "SOLATIUM"
+      ],
+      "negligence_order": "before_deduction_negligence",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "subrogation": {
+        "law": "労災保険法12条の4第1項",
+        "limit": "給付の価額"
+      },
+      "open_issue": "U1",
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        },
+        {
+          "type": "holding",
+          "ref": "H22-09-13"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "rosai_izoku",
+      "payer": "労災保険",
+      "benefit": "遺族（補償）年金",
+      "deductible_from": "NEGATIVE",
+      "not_deductible_from": [
+        "POSITIVE",
+        "SOLATIUM",
+        "葬儀費"
+      ],
+      "negligence_order": "before_deduction_negligence",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "per_recipient": true,
+      "future_payments": "confirmed_only",
+      "subrogation": {
+        "law": "労災保険法12条の4第1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "H27-03-04"
+        },
+        {
+          "type": "holding",
+          "ref": "S50-10-24"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "rosai_sosai",
+      "payer": "労災保険",
+      "benefit": "葬祭料（葬祭給付）",
+      "deductible_from": [
+        "葬儀費"
+      ],
+      "negligence_order": "before_deduction_negligence",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "subrogation": {
+        "law": "労災保険法12条の4第1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "rosai_kaigo",
+      "payer": "労災保険",
+      "benefit": "介護（補償）給付",
+      "deductible_from": [
+        "介護費"
+      ],
+      "negligence_order": "before_deduction_negligence",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "subrogation": {
+        "law": "労災保険法12条の4第1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "rosai_tokubetsu",
+      "payer": "労災保険",
+      "benefit": "特別支給金",
+      "deductible_from": [],
+      "subrogation": null,
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "H08-02-23"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "kokunen_kosei_shogai",
+      "payer": "国民年金・厚生年金",
+      "benefit": "障害基礎年金・障害厚生年金",
+      "deductible_from": "NEGATIVE",
+      "not_deductible_from": [
+        "POSITIVE",
+        "SOLATIUM"
+      ],
+      "negligence_order": "OPEN:U9",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "future_payments": "confirmed_only",
+      "subrogation": "実装前に国民年金法・厚生年金保険法の代位条文を確認",
+      "open_issue": "U9",
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "S62-07-10",
+          "point": "障害年金は消極損害のみ"
+        },
+        {
+          "type": "holding",
+          "ref": "H22-09-13"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "kosei_izoku",
+      "payer": "厚生年金",
+      "benefit": "遺族厚生年金",
+      "deductible_from": "NEGATIVE",
+      "negligence_order": "OPEN:U9",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "per_recipient": true,
+      "future_payments": "confirmed_only",
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "H16-12-20",
+          "point": "給与収入等を含む逸失利益全般から控除"
+        },
+        {
+          "type": "holding",
+          "ref": "H11-10-22"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "kenpo_ryoyo",
+      "payer": "健康保険・国民健康保険",
+      "benefit": "療養の給付",
+      "deductible_from": [
+        "治療費"
+      ],
+      "amount_rule": "療養費用 − 一部負担金",
+      "negligence_order": "OPEN:U2",
+      "application": "principal_only",
+      "filled_at": "OPEN:U6",
+      "subrogation": {
+        "law": "健康保険法57条1項／国民健康保険法64条1項",
+        "limit": "給付の価額（一部負担金を除く）",
+        "timing": "給付の都度、その時に残存する請求権の範囲"
+      },
+      "basis": [
+        {
+          "type": "statute",
+          "ref": "健康保険法57条1項"
+        },
+        {
+          "type": "holding",
+          "ref": "H10-09-10"
+        }
+      ],
+      "claim_mode_option": "自己負担分のみを治療費として請求・認定する方式（保険者負担分を損害に計上しない）を選べるようにする"
+    },
+    {
+      "id": "kenpo_shobyo",
+      "payer": "健康保険",
+      "benefit": "傷病手当金",
+      "deductible_from": [
+        "休業損害"
+      ],
+      "negligence_order": "OPEN:U2",
+      "application": "principal_only",
+      "filled_at": "OPEN:U6",
+      "subrogation": {
+        "law": "健康保険法57条1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        }
+      ]
+    },
+    {
+      "id": "kenpo_maiso",
+      "payer": "健康保険",
+      "benefit": "埋葬料",
+      "deductible_from": [
+        "葬儀費"
+      ],
+      "negligence_order": "OPEN:U2",
+      "application": "principal_only",
+      "filled_at": "OPEN:U6",
+      "subrogation": {
+        "law": "健康保険法57条1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        }
+      ]
+    },
+    {
+      "id": "kaigo_hoken",
+      "payer": "介護保険（市町村）",
+      "benefit": "介護給付",
+      "deductible_from": [
+        "介護費"
+      ],
+      "negligence_order": "OPEN:U2",
+      "application": "principal_only",
+      "filled_at": "OPEN:U6",
+      "future_payments": "控除しない（将来分の控除を否定する裁判例が多い）",
+      "subrogation": {
+        "law": "介護保険法21条1項",
+        "limit": "給付の価額"
+      },
+      "basis": [
+        {
+          "type": "statute",
+          "ref": "介護保険法21条1項"
+        },
+        {
+          "type": "applied",
+          "ref": "S62-07-10"
+        }
+      ]
+    },
+    {
+      "id": "jinsho",
+      "payer": "人身傷害保険",
+      "benefit": "人身傷害保険金",
+      "deductible_from": "ALL",
+      "comparison": "OPEN:U4",
+      "negligence_order": "court_standard_difference",
+      "application": "principal_only",
+      "filled_at": "payment_date",
+      "subrogation": {
+        "law": "保険法25条・約款",
+        "formula": "min(保険金, max(0, 保険金 + 過失相殺後の請求権 − 裁判基準損害額))",
+        "predisposition_clause": "既存障害条項に当たる素因減額があるときは、裁判基準損害額を素因減額後の損害額に置き換える（R07-07-04）",
+        "jibai_recovery_victim_side": "被害者の請求権から控除できるのは代位できる範囲まで（R04-03-24, R05-10-16）",
+        "jibai_recovery_insurer_side": "OPEN:U8（A：min(代位額, 支払額−自賠責回収額)、B：max(0, 代位額−自賠責回収額)）",
+        "delay_start_option": "OPEN:U11"
+      },
+      "open_issue": [
+        "U4",
+        "U5",
+        "U7",
+        "U8"
+      ],
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "H24-02-20"
+        },
+        {
+          "type": "holding",
+          "ref": "H24-05-29"
+        },
+        {
+          "type": "holding",
+          "ref": "R07-07-04"
+        }
+      ],
+      "installments": "複数回の支払は合算して差額説を当てる",
+      "limit_excess": "人傷保険金額を超える支払は自賠責の立替払として全額控除・法定充当（R05-10-16）"
+    },
+    {
+      "id": "kosei_kyosai_izoku",
+      "payer": "国家公務員共済・地方公務員共済",
+      "benefit": "遺族年金",
+      "deductible_from": "NEGATIVE",
+      "negligence_order": "OPEN:U9",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "per_recipient": true,
+      "future_payments": "confirmed_only",
+      "basis": [
+        {
+          "type": "holding",
+          "ref": "S50-10-24"
+        },
+        {
+          "type": "holding",
+          "ref": "H05-03-24",
+          "point": "過失相殺後に控除した原審を維持"
+        }
+      ]
+    },
+    {
+      "id": "kokunen_izoku",
+      "payer": "国民年金",
+      "benefit": "遺族基礎年金",
+      "deductible_from": "NEGATIVE",
+      "negligence_order": "OPEN:U9",
+      "application": "principal_only",
+      "filled_at": "tort_time",
+      "per_recipient": true,
+      "future_payments": "confirmed_only",
+      "basis": [
+        {
+          "type": "applied",
+          "ref": "H11-10-22"
+        }
+      ]
+    },
+    {
+      "id": "seikatsu_hogo",
+      "payer": "生活保護（都道府県・市町村）",
+      "benefit": "医療扶助・介護扶助",
+      "deductible_from": [
+        "治療費",
+        "介護費"
+      ],
+      "negligence_order": "OPEN:U2",
+      "application": "principal_only",
+      "subrogation": {
+        "law": "生活保護法76条の2（2014年7月1日以降の事故）"
+      },
+      "basis": [
+        {
+          "type": "statute",
+          "ref": "生活保護法76条の2"
+        }
+      ],
+      "note": "条文は実装前に確認"
+    },
+    {
+      "id": "non_deductible",
+      "payer": "その他",
+      "benefit": "生命保険金・搭乗者傷害保険金・香典・特別児童扶養手当など",
+      "deductible_from": [],
+      "note": "損害の填補に当たらない（控除しない）。見舞金は多額なら填補とされることがある"
+    },
+    {
+      "id": "jinsho_jibai_recovery",
+      "payer": "人身傷害保険（自賠責からの回収）",
+      "benefit": "人傷社が自賠責から受領した損害賠償額",
+      "deductible_from": [],
+      "note": "被害者の請求額からは引かない（R04-03-24、R05-10-16）。人傷社の求償額での扱いは U8"
+    }
+  ],
+  "jibai_cap_allocation": {
+    "rule": "自賠責の保険金額は被害者の残損害に先に充て、残りを国（労災の代位分）に充てる",
+    "basis": [
+      {
+        "type": "holding",
+        "ref": "H30-09-27"
+      },
+      {
+        "type": "holding",
+        "ref": "H20-02-19",
+        "point": "老人保健法による市町村長の代位に対しても被害者優先"
+      }
+    ],
+    "multiple_insurers": "保険者が複数のときは請求額に比例して按分（判例なし。仮定）"
+  },
+  "order_of_reductions": {
+    "rule": "素因減額 → 過失相殺 → （控除前相殺の給付の）控除",
+    "basis": [
+      {
+        "type": "holding",
+        "ref": "H04-06-25"
+      },
+      {
+        "type": "holding",
+        "ref": "H01-04-11"
+      }
+    ]
+  }
+}

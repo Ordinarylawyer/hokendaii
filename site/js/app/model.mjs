@@ -1,0 +1,233 @@
+// 画面の入力（state）と計算エンジンの橋渡し。DOM を使わないので、テストからも読める。
+import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTIONS } from '../engine/engine.mjs';
+import { DATA } from '../data.mjs';
+
+export const VERSION = 1;
+
+export function emptyState() {
+  return {
+    version: VERSION,
+    meta: { title: '', memo: '' },
+    basic: {
+      accidentDate: '', ratePercent: '', endDate: '',
+      predispositionPercent: '', negligencePercent: '',
+      jinshoLimit: '', jinshoCourtStandard: '', predispositionClause: false,
+    },
+    damages: [{ group: 'medical', label: '', amount: '' }],
+    payments: [],
+    options: {
+      ...pick(DEFAULT_OPTIONS, ['U1', 'U2', 'U6', 'U9', 'U10', 'application', 'dayCount', 'rounding']),
+      U11: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
+    },
+    recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
+  };
+}
+
+function pick(o, keys) { return Object.fromEntries(keys.map((k) => [k, o[k]])); }
+
+// 「1,234,567」「１２３」なども受け付ける
+export function num(v) {
+  if (v === null || v === undefined) return NaN;
+  const s = String(v).replace(/[０-９．－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[,，\s円]/g, '');
+  if (s === '') return NaN;
+  return Number(s);
+}
+const amount = (v) => { const n = num(v); return Number.isFinite(n) ? Math.round(n) : 0; };
+const percent = (v) => { const n = num(v); return Number.isFinite(n) ? n / 100 : 0; };
+
+// 事故日の法定利率（民法404条・419条1項）。分からない期間は null
+export function legalRate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return null;
+  for (const p of DATA.legalRates.periods) {
+    if ((!p.from || date >= p.from) && (!p.to || date <= p.to)) return p.rate;
+  }
+  return null;
+}
+
+export function jibaiLimitOf(kind) {
+  const L = DATA.jibaiLimits;
+  if (kind === 'injury') return L.injury;
+  if (kind === 'death') return L.death;
+  if (kind === 'care1') return L.care_required['1'];
+  if (kind === 'care2') return L.care_required['2'];
+  const m = /^grade(\d+)$/.exec(kind || '');
+  if (m) return L.other_disability[m[1]];
+  return null;
+}
+
+// 入力の不足・矛盾。errors があるときは計算しない
+export function validate(state) {
+  const errors = [], warnings = [];
+  const b = state.basic;
+  const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+  if (!isDate(b.accidentDate)) errors.push('事故日を入れてください。');
+  if (b.endDate && !isDate(b.endDate)) errors.push('計算の基準日の形が正しくありません。');
+  if (isDate(b.endDate) && isDate(b.accidentDate) && b.endDate < b.accidentDate) errors.push('計算の基準日が事故日より前です。');
+  const rate = rateOf(state);
+  if (rate === null) errors.push('遅延損害金の利率を入れてください（事故日から自動で入らない期間です）。');
+  for (const [k, label] of [['predispositionPercent', '素因減額'], ['negligencePercent', '過失割合']]) {
+    const n = num(b[k]);
+    if (b[k] !== '' && !(n >= 0 && n < 100)) errors.push(`${label}は 0 以上 100 未満の % で入れてください。`);
+  }
+  const ds = state.damages.filter((d) => amount(d.amount) > 0);
+  if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
+  state.payments.forEach((p, i) => {
+    if (!amount(p.amount)) return;
+    if (!isDate(p.date)) errors.push(`既払金 ${i + 1} の支払日を入れてください。`);
+    else if (isDate(b.accidentDate) && p.date < b.accidentDate) errors.push(`既払金 ${i + 1} の支払日が事故日より前です。`);
+    if (isDate(p.date) && isDate(b.endDate) && p.date > b.endDate && !BENEFITS[p.type]?.recovery) warnings.push(`既払金 ${i + 1} の支払日が計算の基準日より後です。基準日の遅延損害金はその支払の前の状態で計算します。`);
+  });
+  if (rate !== null && isDate(b.accidentDate) && b.accidentDate >= DATA.legalRates.unknown_after && b.ratePercent === '') warnings.push('事故日の法定利率はまだ決まっていません。');
+  const hasJinsho = state.payments.some((p) => p.type === 'jinsho' && amount(p.amount));
+  if (state.payments.some((p) => p.type === 'jinsho_jibai_recovery' && amount(p.amount)) && !hasJinsho) warnings.push('人傷会社の自賠責回収額がありますが、人身傷害保険金がありません。');
+  if (hasJinsho && state.payments.some((p) => BENEFITS[p.type]?.social && amount(p.amount))) {
+    warnings.push('人身傷害保険金と社会保険給付が並存しています。人傷の代位額は社会保険給付を考えずに裁判基準差額説で計算し、元本の残額を上限にしています（U7。約款の控除条項による調整はアプリ外）。');
+  }
+  return { errors, warnings };
+}
+
+export function rateOf(state) {
+  const r = num(state.basic.ratePercent);
+  if (Number.isFinite(r) && state.basic.ratePercent !== '') return r / 100;
+  return legalRate(state.basic.accidentDate);
+}
+
+export function toInput(state) {
+  const b = state.basic;
+  const input = {
+    accidentDate: b.accidentDate,
+    rate: rateOf(state),
+    predisposition: percent(b.predispositionPercent),
+    negligence: percent(b.negligencePercent),
+    predispositionClause: !!b.predispositionClause,
+    damages: state.damages.filter((d) => amount(d.amount) > 0).map((d) => ({ item: d.label || GROUPS[d.group], group: d.group, amount: amount(d.amount) })),
+    payments: state.payments
+      .map((p, i) => ({ date: p.date, type: p.type, amount: amount(p.amount), application: p.application || undefined, _index: i }))
+      .filter((p) => p.amount > 0),
+  };
+  if (b.endDate) input.endDate = b.endDate;
+  if (amount(b.jinshoLimit) > 0) input.jinshoLimit = amount(b.jinshoLimit);
+  if (amount(b.jinshoCourtStandard) > 0) input.jinshoCourtStandard = amount(b.jinshoCourtStandard);
+  return input;
+}
+
+export function toOptions(state, override = {}) {
+  const o = { ...state.options, ...override };
+  const opt = pick(o, ['U1', 'U2', 'U6', 'U9', 'U10', 'application', 'dayCount', 'rounding']);
+  if (o.attorneyMode === 'rate') opt.attorneyRate = percent(o.attorneyPercent);
+  if (o.attorneyMode === 'amount') opt.attorneyAmount = amount(o.attorneyAmount);
+  return opt;
+}
+
+// 計算して、画面で使う形にまとめる
+export function run(state) {
+  const v = validate(state);
+  if (v.errors.length) return { ...v, ok: false };
+  const input = toInput(state);
+  const opt = toOptions(state);
+  const r = compute(input, opt);
+  const view = { ...v, ok: true, input, opt, r };
+
+  // 社会保険者の代位額（自賠責の枠・支払原資の配分に使う）
+  const insurerClaims = [];
+  for (const s of r.subrogation) {
+    if (s.type === 'jinsho') continue;
+    const e = insurerClaims.find((x) => x.payer === s.payer);
+    if (e) e.amount += s.amount; else insurerClaims.push({ payer: s.payer, amount: s.amount });
+  }
+  view.insurerClaims = insurerClaims.filter((c) => c.amount > 0);
+  view.victimTotal = r.principal + r.attorney + (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest;
+
+  const limit = state.recovery.jibaiKind === 'none' ? 0 : (amount(state.recovery.jibaiLimit) || jibaiLimitOf(state.recovery.jibaiKind));
+  if (limit) {
+    // 既払額を入れないときは、既払金のうち自賠責からの支払（人傷会社の回収を含む）の合計を使う
+    const autoPaid = input.payments.filter((p) => p.type === 'jibai' || p.type === 'jinsho_jibai_recovery').reduce((s, p) => s + p.amount, 0);
+    const alreadyPaid = state.recovery.jibaiAlreadyPaid === '' ? autoPaid : amount(state.recovery.jibaiAlreadyPaid);
+    view.jibai = {
+      limit, alreadyPaid, alreadyPaidAuto: state.recovery.jibaiAlreadyPaid === '',
+      ...allocateJibaiCap({ limit, alreadyPaid, victimClaim: r.principal + r.attorney, insurerClaims: view.insurerClaims }),
+    };
+  }
+  const fund = amount(state.recovery.fund);
+  if (fund > 0) {
+    const args = { fund, victimClaim: view.victimTotal, insurerClaims: view.insurerClaims };
+    view.fund = { fund, A: allocateFund({ ...args, mode: 'A' }), B: allocateFund({ ...args, mode: 'B' }) };
+  }
+  view.compare = compareOptions(state, input);
+  return view;
+}
+
+// 未解決論点の案ごとに結果を比べる（入力に関係する論点だけ）
+export const COMPARABLE = ['U1', 'U2', 'U6', 'U9', 'U10'];
+export function relevantIssues(input) {
+  const set = new Set();
+  for (const p of input.payments) for (const u of BENEFITS[p.type]?.issues || []) set.add(u);
+  if (input.payments.some((p) => (p.application || 'default') !== 'default' || ['jibai', 'nini'].includes(p.type))) set.add('application');
+  return set;
+}
+function compareOptions(state, input) {
+  const rel = relevantIssues(input);
+  const rows = [];
+  for (const id of COMPARABLE) {
+    if (!rel.has(id)) continue;
+    const issue = DATA.issues.find((u) => u.id === id);
+    const results = Object.keys(issue.options).map((k) => {
+      const r = compute(input, toOptions(state, { [id]: k }));
+      return { option: k, label: issue.options[k], principal: r.principal, interest: (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest, interestPaid: r.interestPaid, total: r.principal + r.attorney + (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest };
+    });
+    rows.push({ id, title: issue.title, pending: issue.pending, selected: state.options[id], results });
+  }
+  return rows;
+}
+
+// 保険代位による求償請求の遅延損害金の起算日（U11）
+export function subrogationStart(option, payDate, accidentDate) {
+  if (option === 'B') return payDate;
+  if (option === 'C') return '（請求日・訴状送達日の翌日）';
+  if (option === 'D') return accidentDate;
+  const d = new Date(`${payDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+// 名前等を消した状態（誤りの報告・改善の提案に添えるため）
+export function anonymize(state) {
+  const s = JSON.parse(JSON.stringify(state));
+  s.meta = { title: '', memo: '' };
+  s.damages.forEach((d) => { d.label = ''; });
+  s.payments.forEach((p) => { p.note = ''; });
+  return s;
+}
+
+// 読み込んだ JSON を今の形に合わせる（知らない欄は捨てる）
+export function normalize(obj) {
+  const base = emptyState();
+  if (!obj || typeof obj !== 'object') throw new Error('JSON の形が正しくありません。');
+  const s = { ...base, version: VERSION };
+  for (const k of ['meta', 'basic', 'options', 'recovery']) s[k] = { ...base[k], ...pickKnown(obj[k], base[k]) };
+  s.damages = Array.isArray(obj.damages) ? obj.damages.map((d) => ({ group: GROUPS[d?.group] ? d.group : 'other', label: str(d?.label), amount: str(d?.amount) })) : base.damages;
+  s.payments = Array.isArray(obj.payments) ? obj.payments.map((p) => ({
+    date: str(p?.date), type: BENEFITS[p?.type] ? p.type : 'non_deductible', amount: str(p?.amount),
+    application: ['', 'legal', 'principal_plus_interest', 'principal_waive'].includes(p?.application) ? p.application : '', note: str(p?.note),
+  })) : [];
+  return s;
+}
+function pickKnown(o, base) {
+  if (!o || typeof o !== 'object') return {};
+  const r = {};
+  for (const k of Object.keys(base)) if (k in o) r[k] = typeof base[k] === 'boolean' ? !!o[k] : str(o[k]);
+  return r;
+}
+function str(v) { return v === null || v === undefined ? '' : String(v); }
+
+// 設例（examples.mjs）を画面の state にする
+export function stateFromExample(ex) {
+  const s = emptyState();
+  const e = ex.state;
+  Object.assign(s.basic, e.basic || {});
+  Object.assign(s.options, e.options || {});
+  Object.assign(s.recovery, e.recovery || {});
+  s.meta.title = ex.title;
+  s.damages = JSON.parse(JSON.stringify(e.damages));
+  s.payments = JSON.parse(JSON.stringify(e.payments));
+  return normalize(s);
+}

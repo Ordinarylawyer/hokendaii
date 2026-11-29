@@ -1,0 +1,9 @@
+reference/
+tests/local/
+*.pdf
+node_modules/
+.DS_Store
+# 公開のときに tools/render-images.sh が作る
+site/og-image.png
+site/favicon-32.png
+site/apple-touch-icon.png
