@@ -45,5 +45,17 @@ t('事例に関係する未解決の論点だけを選ぶ', () => {
   s.basic.negligencePercent = '';
   assert.ok(!relevantIssueIds(s).has('U2') && !relevantIssueIds(s).has('U9'));
 });
+t('健保の控除前相殺（U2 案A）と控除後相殺（案B）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-kenpo'));
+  assert.equal(run(s).r.principal, 722000);              // (246万 × 0.7) − 70万 − 30万
+  s.options.U2 = 'B';
+  assert.equal(run(s).r.principal, 932000);              // 70万 × 0.7 だけ引く
+});
+t('年金を減額の前に控除（U9 案A）と後に控除（案B）。自賠責が先に払われていても年金は逸失利益から引ける', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-death'));
+  assert.equal(run(s).r.principal, 13899528 - 1920000);  // 240万 × 0.8
+  s.options.U9 = 'B';
+  assert.equal(run(s).r.principal, 13899528 - 2400000);
+});
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

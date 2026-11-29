@@ -38,6 +38,13 @@ const PAY_GROUPS = [
   ['人身傷害保険', ['jinsho', 'jinsho_jibai_recovery']],
   ['その他', ['social_unspecified', 'non_deductible']],
 ];
+// 種類を選んだときに出す説明（HTML。caseLink は下で定義）
+const PAY_HINT = {};
+function initPayHints() {
+  PAY_HINT.jinsho = `人傷会社から払われた額は、人傷一括払で加害者側の分（自賠責の分など）を含めて払われたときも、全額をここに入れます。「人身傷害保険」欄に人傷保険金額を入れておくと、累計がそれを超えた分は自賠責保険金の立替払として全額を控除し、遅延損害金から先に充当します（${caseLink('R05-10-16')}）。保険金額までの分は裁判基準差額説で計算します（${caseLink('H24-02-20')}）。`;
+  PAY_HINT.jinsho_jibai_recovery = `人傷会社が支払の後に自賠責から回収した額です。被害者の請求額からは引きません（${caseLink('R04-03-24')}）。人傷会社の加害者への求償額（U8）の計算にだけ使います。`;
+  PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。遺族年金は受給権者の分だけです（${caseLink('S50-10-24')}）。`;
+}
 const APPLICATION = {
   legal: '法定充当（遅延損害金 → 元本）',
   principal_plus_interest: '元本に充当し、充当額の事故日から支払日までの遅延損害金を別に請求',
@@ -69,7 +76,7 @@ function renderForm() {
   $('#form').innerHTML = `
   <section class="card">
     <h2>設例・メモ</h2>
-    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${EXAMPLES.map((e) => opt(e.id, e.title, '')).join('')}</select></label>
+    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
     <label>見出し（メモ。名前等を消した JSON では消えます）<input data-path="meta.title" value="${esc(state.meta.title)}"></label>
     <label>メモ<textarea data-path="meta.memo" rows="2">${esc(state.meta.memo)}</textarea></label>
   </section>
@@ -111,6 +118,7 @@ function renderForm() {
         <label>金額（円）<input data-path="payments.${i}.amount" inputmode="numeric" class="num" value="${esc(p.amount)}"></label>
       </div>
       ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${APPLICATION[o.application]}）`, p.application)}${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
+      ${PAY_HINT[p.type] && state.payments.findIndex((q) => q.type === p.type) === i ? `<p class="hint">${PAY_HINT[p.type]}</p>` : ''}
       <div class="row-end"><input data-path="payments.${i}.note" value="${esc(p.note)}" placeholder="メモ" aria-label="メモ"><button class="x" data-act="delPayment" data-i="${i}" aria-label="この支払を消す">×</button></div>
       </div>`;
     }).join('')}
@@ -124,6 +132,7 @@ function renderForm() {
       <label>人傷の保険金額（超えた支払は自賠責の立替払として扱う。空欄可）<input data-path="basic.jinshoLimit" inputmode="numeric" class="num" value="${esc(b.jinshoLimit)}"></label>
       <label>裁判基準損害額（空欄なら損害額の合計）<input data-path="basic.jinshoCourtStandard" inputmode="numeric" class="num" value="${esc(b.jinshoCourtStandard)}"></label>
     </div>
+    <p class="hint">人傷保険金額は、人傷会社が支払った額のうち人傷保険金として扱う上限です。これを超えて払われた分（人傷一括払で自賠責の分を立て替えた分など）は、自賠責保険金の立替払として全額を控除します（${caseLink('R05-10-16')}）。</p>
     <label class="check"><input type="checkbox" data-path="basic.predispositionClause"${b.predispositionClause ? ' checked' : ''}> 約款に素因減額の定めがある（差額説の基準を素因減額後の損害額にする。最判令和7年7月4日）</label>
   </section>
 
@@ -293,9 +302,16 @@ function logTable(v) {
     if (l.timing) note += l.timing === 'tort' ? '不法行為時に填補。' : '支払時に填補。';
     if (sub?.discarded) note += `費目拘束で ${yen(sub.discarded)} は控除しない。`;
     if (l.step === '人傷') note += `代位の範囲 ${yen(l.subrogationRange)}。`;
-    if (l.within !== undefined) note += `保険金額内 ${yen(l.within)}、超える分 ${yen(l.excess)}。`;
-    const cases = (BENEFITS[type]?.cases || []).slice(0, 3).map(caseLink).join(' ');
-    return `<tr><td>${esc(l.date || '')}</td><td>${type ? swatch(colorOf(type)) : ''}${esc(type ? shortLabel(type) : '')}<div class="sm">${esc(l.step)}</div></td>
+    let cases = (BENEFITS[type]?.cases || []).slice(0, 3).map(caseLink).join(' ');
+    let label = type ? shortLabel(type) : '';
+    if (l.overLimit) {
+      label = '人傷（保険金額を超える分）';
+      note = `人傷保険金額 ${yen(l.limit)}（それまでの支払 ${yen(l.paidBefore)}）を超える ${yen(l.excess)} は、自賠責保険金の立替払として全額を控除する（次の行で法定充当）。${l.within ? `保険金額内の ${yen(l.within)} は人傷保険金として次の行で差額説により処理する。` : ''}`;
+      cases = caseLink('R05-10-16');
+      toPrin = '';
+    }
+    if (l.fromJinsho) { label = '自賠責（人傷会社の立替払）'; cases = `${caseLink('R05-10-16')} ${caseLink('H16-12-20')}`; }
+    return `<tr><td>${esc(l.date || '')}</td><td>${type ? swatch(colorOf(type)) : ''}${esc(label)}<div class="sm">${esc(l.step)}</div></td>
       <td class="num">${amount === '' ? '' : yen(amount)}</td><td class="num">${toInt === '' ? '' : yen(toInt)}</td><td class="num">${toPrin === '' || toPrin === undefined ? '' : yen(toPrin)}</td>
       <td class="num">${Number.isFinite(l.principal) ? yen(l.principal) : ''}</td><td class="sm">${esc(note)} ${cases}</td></tr>`;
   });
@@ -469,6 +485,7 @@ function onLoadFile(e) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initPayHints();
   const form = $('#form');
   form.addEventListener('input', onInput);
   form.addEventListener('change', (e) => { if (e.target.dataset.act) onChangeSelectAct(e); else onInput(e); });
