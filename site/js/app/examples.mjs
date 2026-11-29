@@ -220,4 +220,19 @@ export const EXAMPLES = [
     }),
     expect: { afterNegligence: 5271258, principal: 0, jinshoRange: 5345974 },
   },
+  {
+    id: 'TK-R07-08-20',
+    group: 'case',
+    title: '東京高判令和7年8月20日（人傷保険金額を超える支払と自賠責からの回収）',
+    note: '判決（原審：東京地判令和6年9月5日）の数字による再現です。人傷保険金額5000万円、支払額6309万1316円、裁判基準損害額7434万6752円、被害者の過失7割、人傷会社の自賠責回収額3008万2998円。人傷保険金5000万円は全額が過失分（5204万2726円）に充てられ代位の範囲は0、超える1309万1316円は自賠責の立替払なので、回収額のうち1699万1682円が自賠責保険会社に対する不当利得になります。事故日は判決のとおり、支払日・回収日は判決から特定できないので仮に置いています（遅延損害金の額は判決と比べられません）。',
+    state: st({
+      basic: { accidentDate: '2015-07-23', ratePercent: '5', endDate: '', predispositionPercent: '', negligencePercent: '70', jinshoLimit: '50000000' },
+      damages: [{ group: 'other', label: '損害（相続人ら固有の損害を含む。弁護士費用を除く）', amount: '74346752' }],
+      payments: [
+        { date: '2016-02-29', type: 'jinsho', amount: '63091316', application: '', note: '人傷一括払（支払日は仮置き）' },
+        { date: '2016-06-30', type: 'jinsho_jibai_recovery', amount: '30082998', application: '', note: '平成28年6月までに回収（日は仮置き）' },
+      ],
+    }),
+    expect: { afterNegligence: 22304026, jinshoRange: 0 },
+  },
 ];

@@ -275,16 +275,19 @@ export function compute(input, options = {}) {
 function jinshoSummary(paid, range, recoveries, input = {}, excess = 0) {
   if (!paid && !excess) return null;
   const recovered = recoveries.reduce((s, r) => s + r.amount, 0);
-  // 人傷保険金額を超えて払った額は自賠責保険金の立替払（最判令和5年10月16日）。
-  // 人傷会社が自賠責から受けた額のうち立替払の額に相当する部分は、人傷会社の不当利得にならない
-  // （東京高判令和7年8月20日・判タ1549号59頁。下級審）。自賠責の支払基準で支払われるべき額が上限になる。
-  let jibaiRetainable = null;
-  if (excess > 0) {
-    jibaiRetainable = excess;
+  // 人傷会社が自賠責から受けた額のうち保持できる額の目安
+  //   ＝ 人傷保険金額を超えて払った額（自賠責保険金の立替払。最判令和5年10月16日、東京高判令和7年8月20日）
+  //   ＋ 人傷保険金のうち代位の範囲（裁判基準差額説。最判平成24年2月20日・最判令和4年3月24日）
+  //   自賠責の支払基準で支払われるべき額を入れたときは、それが上限。
+  //   受けた額がこれを超える分は、自賠責保険会社との関係で法律上の原因を欠く（東京高判令和7年8月20日・原審）。
+  let jibaiRetainable = null, jibaiOverRecovered = null;
+  if (excess > 0 || recovered > 0) {
+    jibaiRetainable = excess + range;
     if (input.jinshoJibaiStandard != null) jibaiRetainable = Math.min(jibaiRetainable, input.jinshoJibaiStandard);
+    jibaiOverRecovered = Math.max(0, recovered - jibaiRetainable);
   }
   return {
-    paid, excess, subrogationRange: range, jibaiRecovered: recovered, jibaiRetainable,
+    paid, excess, subrogationRange: range, jibaiRecovered: recovered, jibaiRetainable, jibaiOverRecovered,
     insurerClaim: { A: Math.max(0, Math.min(range, paid + excess - recovered)), B: Math.max(0, range - recovered) },
   };
 }

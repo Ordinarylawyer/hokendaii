@@ -345,12 +345,13 @@ function subrogationTable(v) {
       <tr><th>支払った人傷保険金（人傷保険金額の範囲）</th><td class="num">${yen(j.paid)}</td></tr>
       <tr><th>代位の範囲（裁判基準差額説）</th><td class="num">${yen(j.subrogationRange)}</td></tr>
       ${j.excess ? `<tr><th>人傷保険金額を超えて払った額（自賠責保険金の立替払）</th><td class="num">${yen(j.excess)}</td></tr>` : ''}
-      ${j.jibaiRetainable != null ? `<tr><th>人傷会社が自賠責から受けた額のうち保持できる額の目安（立替払の額${v.input.jinshoJibaiStandard != null ? '。自賠責基準の額が上限' : ''}）</th><td class="num">${yen(j.jibaiRetainable)}</td></tr>` : ''}
+      ${j.jibaiRetainable != null ? `<tr><th>人傷会社が自賠責から受けた額のうち保持できる額の目安（立替払の額 ＋ 代位の範囲${v.input.jinshoJibaiStandard != null ? '。自賠責基準の額が上限' : ''}）</th><td class="num">${yen(j.jibaiRetainable)}</td></tr>` : ''}
       <tr><th>人傷会社が自賠責から回収した額</th><td class="num">${yen(j.jibaiRecovered)}</td></tr>
+      ${j.jibaiOverRecovered ? `<tr><th>目安を超えて回収した額（自賠責保険会社との関係で法律上の原因を欠く額の目安）</th><td class="num">${yen(j.jibaiOverRecovered)}</td></tr>` : ''}
       <tr><th>加害者への求償額 案A（${esc(u8.options.A)}）</th><td class="num">${yen(j.insurerClaim.A)}</td></tr>
       <tr><th>加害者への求償額 案B（${esc(u8.options.B)}）</th><td class="num">${yen(j.insurerClaim.B)}</td></tr>
     </tbody></table>
-    ${j.jibaiRetainable != null ? `<p class="hint">人傷保険金額を超えて払った分は自賠責保険金の立替払なので（${caseLink('R05-10-16')}）、人傷会社が自賠責から受けた額のうち立替払の額に相当する部分は、人傷会社の不当利得にならないとした事例があります（${caseLink('TK-R07-08-20')}。下級審）。自賠責への請求なので、自賠責の支払基準で支払われるべき額が上限になります。この目安は被害者の請求額と U8 の計算には使いません。</p>` : ''}
+    ${j.jibaiRetainable != null ? `<p class="hint">人傷保険金額を超えて払った分は自賠責保険金の立替払の性質を有し、人傷会社はこれを払ったことで被害者側の自賠法16条の請求権に代位するので、自賠責から受けた額のうち立替払の額に相当する部分には法律上の原因があり、それを超える分は自賠責保険会社に対する不当利得になるとされた例があります（${caseLink('TK-R07-08-20')}。人傷保険金の 5000万円は全額が被害者の過失分に充てられ代位の範囲がなかった事案）。目安は、これに人傷保険金の代位の範囲（${caseLink('H24-02-20')}・${caseLink('R04-03-24')}）を足した額としています。同判決は、立替払の分は加害者が損益相殺の抗弁として主張立証すべき事柄であるとも述べています。この目安は被害者の請求額と U8 の計算には使いません。</p>` : ''}
     <p class="hint">U8：${esc(u8.status)}（${esc(u8.caseNo)}、判決予定 ${esc(u8.judgmentDate)}）。代位の範囲は、人傷保険金と被害者の請求額の合計が裁判基準損害額を超える額です（最判平成24年2月20日・最判平成24年5月29日）。</p>`;
   }
   return html;

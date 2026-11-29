@@ -129,8 +129,8 @@ export function run(state) {
   const r = compute(input, opt);
   const view = { ...v, ok: true, input, opt, r };
   const j = r.jinsho;
-  if (j && j.jibaiRetainable != null && j.jibaiRecovered > j.jibaiRetainable) {
-    view.warnings = [...view.warnings, `人傷会社の自賠責回収額（${j.jibaiRecovered.toLocaleString('ja-JP')}円）が、自賠責の立替払として保持できる額の目安（${j.jibaiRetainable.toLocaleString('ja-JP')}円）を超えています。超える部分は被害者側との関係で不当利得とならないか検討が要ります（東京高判令和7年8月20日の考え方による。下級審）。`];
+  if (j && j.jibaiOverRecovered > 0) {
+    view.warnings = [...view.warnings, `人傷会社の自賠責回収額（${j.jibaiRecovered.toLocaleString('ja-JP')}円）が、保持できる額の目安（${j.jibaiRetainable.toLocaleString('ja-JP')}円）を ${j.jibaiOverRecovered.toLocaleString('ja-JP')}円 超えています。超える分は、自賠責保険会社から返還を求められることがあります（人傷保険金額を超えて払った事例について東京高判令和7年8月20日）。`];
   }
 
   // 社会保険者の代位額（自賠責の枠・支払原資の配分に使う）
