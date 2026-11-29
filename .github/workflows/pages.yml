@@ -18,11 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 画像（PNG）を SVG から作る
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends librsvg2-bin fonts-noto-cjk
-          sh tools/render-images.sh
       - name: 検査
         run: node tests/run.mjs
       - uses: actions/upload-pages-artifact@v3
