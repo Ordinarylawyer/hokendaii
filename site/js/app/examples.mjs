@@ -1,4 +1,4 @@
-// 画面の「設例」。最高裁判決の認容額を再現する設例と、架空の設例。
+// 画面の「設例」。よくある事例（架空）と、最高裁判決の認容額を再現する設例。
 // expect は計算結果の期待値（1 円単位）。tests/examples.mjs が、画面と同じ手順で計算して確かめる。
 // 判決の設例は、判決文・判例解説に示された数字だけを使い、当事者名は入れていない。
 
@@ -6,8 +6,109 @@ const st = (o) => o;   // 読みやすさのため（中身は画面の state �
 
 export const EXAMPLES = [
   {
+    id: 'common-whiplash',
+    group: 'common',
+    title: 'むち打ち（傷害のみ）・任意保険の一括対応',
+    note: '架空の事例です。加害者の任意保険会社が治療費を病院に直接払い、休業損害を内払いした後の残額を計算します。一括対応で任意保険会社が払った分は、自賠責の分を含めて「任意保険」として入れます（任意保険会社が後で自賠責から回収しても、被害者の請求額は変わりません）。内払は法定充当（遅延損害金から先に充当）にしています。',
+    state: st({
+      basic: { accidentDate: '2024-09-02', ratePercent: '', endDate: '2026-03-31', predispositionPercent: '', negligencePercent: '10' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '600000' },
+        { group: 'medical_other', label: '通院交通費', amount: '30000' },
+        { group: 'kyugyo', label: '休業損害', amount: '400000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '890000' },
+      ],
+      payments: [
+        { date: '2024-12-25', type: 'nini', amount: '200000', application: '', note: '休業損害の内払' },
+        { date: '2025-01-31', type: 'nini', amount: '600000', application: '', note: '治療費（病院へ直接払い）' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    expect: { afterNegligence: 1728000, interestPaid: 20887, principal: 948887, unpaidInterest: 33068, attorney: 94888 },   // 手計算で確かめた値
+  },
+  {
+    id: 'common-himoku',
+    group: 'common',
+    title: '労災の給付が費目を超える事例（費目拘束）',
+    note: '架空の事例です。業務中の事故で被害者の過失が5割。治療費は全額を労災の療養給付（200万円）で、休業は労災の休業給付（給付基礎日額の6割、180万円）で受けています。労災の休業給付と「同一の事由」の関係に立つのは消極損害だけで、慰謝料・積極損害からは引けません（最判昭和62年7月10日）。療養給付も治療費に対応するものとして扱います（U10 案A）。そのため、過失相殺後の治療費100万円・休業損害150万円を超える部分（計130万円）は、慰謝料から引けません。慰謝料150万円はそのまま残ります。費目拘束がなければ請求額は400万円 − 380万円 = 20万円になるところです。休業特別支給金（2割）は損害から引きません（最判平成8年2月23日）。',
+    state: st({
+      basic: { accidentDate: '2024-10-01', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '50' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '2000000' },
+        { group: 'kyugyo', label: '休業損害', amount: '3000000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '3000000' },
+      ],
+      payments: [
+        { date: '2025-03-31', type: 'rosai_ryoyo', amount: '2000000', application: '', note: '療養給付（治療費の全額）' },
+        { date: '2025-03-31', type: 'rosai_kyugyo', amount: '1800000', application: '', note: '休業給付（6割）' },
+        { date: '2025-03-31', type: 'non_deductible', amount: '600000', application: '', note: '休業特別支給金（2割）' },
+      ],
+    }),
+    expect: { afterNegligence: 4000000, principal: 1500000 },   // 手計算で確かめた値
+  },
+  {
+    id: 'common-kenpo',
+    group: 'common',
+    title: '健康保険で通院・過失あり（U2・U6）',
+    note: '架空の事例です。治療に健康保険を使い（治療費の総額100万円のうち70万円が健保の療養の給付、30万円が自己負担）、被害者の過失が3割の事例です。健保の給付を過失相殺の前に引くか後に引くか（U2）で残額が変わります。自己負担分は加害者側の任意保険が立て替えています。',
+    state: st({
+      basic: { accidentDate: '2024-11-15', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '30' },
+      damages: [
+        { group: 'medical', label: '治療費（総額）', amount: '1000000' },
+        { group: 'kyugyo', label: '休業損害', amount: '300000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '1160000' },
+      ],
+      payments: [
+        { date: '2025-03-31', type: 'kenpo_ryoyo', amount: '700000', application: '', note: '療養の給付（7割）' },
+        { date: '2025-04-30', type: 'nini', amount: '300000', application: 'principal_waive', note: '自己負担分の立替' },
+      ],
+    }),
+    expect: { afterNegligence: 1722000, principal: 722000 },   // 手計算で確かめた値
+  },
+  {
+    id: 'common-jinsho',
+    group: 'common',
+    title: '自分の人身傷害保険で先に払いを受けた事例（自賠責回収・U8）',
+    note: '架空の事例です。被害者の過失が4割で、自分の人身傷害保険から先に300万円を受け取り、残りを加害者に請求します。人傷保険金のうち被害者の過失分に充てられる部分は加害者への請求額から引かれません（裁判基準差額説）。人傷会社は後に自賠責から195万円（傷害120万円＋14級75万円）を回収しており、人傷会社の加害者への求償額は U8（判決待ち）で変わります。',
+    state: st({
+      basic: { accidentDate: '2024-07-01', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '40' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '1500000' },
+        { group: 'kyugyo', label: '休業損害', amount: '1000000' },
+        { group: 'ippitsu', label: '後遺障害逸失利益（14級）', amount: '1100000' },
+        { group: 'solatium', label: '傷害慰謝料・後遺障害慰謝料', amount: '2100000' },
+      ],
+      payments: [
+        { date: '2025-06-30', type: 'jinsho', amount: '3000000', application: '', note: '' },
+        { date: '2025-09-30', type: 'jinsho_jibai_recovery', amount: '1950000', application: '', note: '' },
+      ],
+    }),
+    expect: { afterNegligence: 3420000, principal: 2700000, jinshoRange: 720000 },   // 手計算で確かめた値
+  },
+  {
+    id: 'common-death',
+    group: 'common',
+    title: '死亡事故（配偶者の分・遺族年金と自賠責・U9）',
+    note: '架空の事例です。亡くなった方の損害を相続分で按分した額と、配偶者固有の慰謝料を、配偶者の分として入れています（相続人ごとの按分はアプリの外で行います）。自賠責の死亡保険金3000万円のうち配偶者の分1500万円と、配偶者が受け取る遺族厚生年金の支給確定分を引きます。年金を過失相殺の前に引くか後に引くか（U9）は最高裁で判決待ちです。',
+    state: st({
+      basic: { accidentDate: '2024-05-20', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '20' },
+      damages: [
+        { group: 'ippitsu', label: '死亡逸失利益（相続分）', amount: '20000000' },
+        { group: 'solatium', label: '死亡慰謝料（相続分）＋固有の慰謝料', amount: '14000000' },
+        { group: 'funeral', label: '葬儀費', amount: '1500000' },
+      ],
+      payments: [
+        { date: '2024-12-20', type: 'jibai', amount: '15000000', application: '', note: '死亡保険金のうち配偶者の分' },
+        { date: '2025-12-15', type: 'pension', amount: '2400000', application: '', note: '遺族厚生年金（支給確定分）' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    expect: { afterNegligence: 28400000, interestPaid: 499528, principal: 11979528, attorney: 1197952 },   // 手計算で確かめた値
+  },
+  {
     id: 'fictional',
-    title: '架空の設例：労災・自賠責・任意保険が重なる後遺障害事案',
+    group: 'common',
+    title: '通勤中の事故（労災・自賠責・任意保険）・後遺障害12級',
     note: '架空の数字です。費目拘束（労災の療養給付のうち過失相殺後の治療費を超える分は他の費目から引かない）、労災の控除前相殺、自賠責・任意保険の法定充当を見るための例です。',
     state: st({
       basic: { accidentDate: '2024-06-10', ratePercent: '', endDate: '2026-11-30', predispositionPercent: '', negligencePercent: '20', jinshoLimit: '', jinshoCourtStandard: '', predispositionClause: false },
@@ -32,6 +133,7 @@ export const EXAMPLES = [
   },
   {
     id: 'H22-09-13',
+    group: 'case',
     title: '最判平成22年9月13日（労災・年金と自賠責の充当）',
     note: '最高裁判所判例解説民事篇平成22年度・判タ1337号93頁に示された計算過程の再現。自賠責は法定充当、任意保険は元本充当＋遅延損害金免除。労災の療養給付・休業給付の内訳は示されていないので「費目を限定せず控除」で入れている。',
     state: st({
@@ -53,6 +155,7 @@ export const EXAMPLES = [
   },
   {
     id: 'H24-02-20',
+    group: 'case',
     title: '最判平成24年2月20日（人身傷害保険・裁判基準差額説）',
     note: '過失1割。人傷保険金5824万6898円のうち代位するのは5041万8676円。',
     state: st({
@@ -69,6 +172,7 @@ export const EXAMPLES = [
   },
   {
     id: 'R04-03-24',
+    group: 'case',
     title: '最判令和4年3月24日（人傷一括払い後の自賠責回収）',
     note: '人傷会社が自賠責から回収した額は、被害者の請求額から引かない。人傷会社の求償額は U8（判決待ち）で変わる。',
     state: st({
@@ -87,6 +191,7 @@ export const EXAMPLES = [
   },
   {
     id: 'R05-10-16',
+    group: 'case',
     title: '最判令和5年10月16日（人傷保険金額を超える支払）上告人X1',
     note: '人傷保険金額を超えて支払った分は自賠責の立替払として全額を控除し、法定充当する。相続分による按分はアプリ外で行い、相続人ごとに入れる。',
     state: st({
@@ -102,6 +207,7 @@ export const EXAMPLES = [
   },
   {
     id: 'R07-07-04',
+    group: 'case',
     title: '最判令和7年7月4日（素因減額と人傷の代位）',
     note: '素因3割・過失2割。約款に素因減額の定めがある場合、差額説の基準は素因減額後の損害額。',
     state: st({

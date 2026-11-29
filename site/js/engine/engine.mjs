@@ -83,7 +83,7 @@ export const BENEFITS = {
   kenpo_maiso:      { label: '健保・国保 埋葬料・葬祭費', group: 'funeral', timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: ['H17-06-02'] },
   kaigo_hoken:      { label: '介護保険 介護給付', group: 'care', timing: 'U6', social: true, order: 'U2', payer: '市町村（介護保険）', issues: ['U2', 'U6'], cases: [] },
   social_unspecified: { label: '社会保険給付（費目を限定せず控除。判決の数字の再現用）', group: 'ALL', timing: 'tort', social: true, order: 'before', payer: '社会保険者', cases: ['H22-09-13'] },
-  jinsho:           { label: '人身傷害保険金', group: 'ALL', timing: 'payment', jinsho: true, payer: '人身傷害保険会社', issues: ['U4', 'U5', 'U7'], cases: ['H24-02-20', 'H24-05-29', 'R04-03-24', 'R05-10-16', 'R07-07-04'] },
+  jinsho:           { label: '人身傷害保険金（人傷一括払の分を含む）', group: 'ALL', timing: 'payment', jinsho: true, payer: '人身傷害保険会社', issues: ['U4', 'U5', 'U7'], cases: ['H24-02-20', 'H24-05-29', 'R04-03-24', 'R05-10-16', 'R07-07-04'] },
   jinsho_jibai_recovery: { label: '人傷会社が自賠責から回収した額（被害者の請求額から引かない）', group: 'NONE', recovery: true, issues: ['U8'], cases: ['R04-03-24', 'R05-10-16'] },   // 人傷社が自賠責から回収（被害者の請求額には影響しない）
   non_deductible:   { label: '控除しないもの（見舞金・特別支給金・搭乗者傷害保険金など）', group: null, cases: ['H08-02-23'] },
 };
@@ -143,17 +143,27 @@ export function compute(input, options = {}) {
   }, 0);
   const reduceRetro = (x) => { principal -= x; segments = segments.map((g) => ({ ...g, principal: g.principal - x })); };
   const reduceAt = (x, date) => { principal -= x; segments.push({ from: date, principal }); };
+  // 費目拘束：費目が決まっている給付（社会保険給付）は、その費目の過失相殺後の額から、
+  // それまでに同じ費目に充てた給付を引いた残り（room）を超えて控除しない。
+  // 費目が決まっていない支払（自賠責・任意保険・人傷）は人損全体に充てるので、元本の残額だけが上限になる。
+  // どの費目に充てたことにするかは、最後にまとめて、費目拘束の給付が使った残りに順に割り当てる（図示用）。
+  // こうしないと、先に払われた自賠責等が特定の費目を埋めたことになり、後の給付が控除できなくなってしまう。
+  for (const g of Object.values(groups)) g.restricted = 0;
+  const room = (k) => groups[k].claim - groups[k].restricted;
   const allocations = [];                         // 費目グループごとに、どの支払がいくら引いたか（図示用）
-  const takeFromGroup = (group, amount, p) => {  // 費目拘束：対象グループの残額を超えて引かない
+  const takeFromGroup = (group, amount, p) => {
     const cover = typeof group === 'function' ? group(opt) : group;
-    const keys = cover === 'ALL' ? Object.keys(groups) : [].concat(cover);
-    let left = amount, used = 0;
-    for (const k of keys) {
-      const g = groups[k];
-      if (!g || left <= 0) continue;
-      const u = Math.min(g.claim, left);
+    if (cover === 'ALL') {
+      const used = Math.max(0, Math.min(amount, principal));
+      if (used) allocations.push({ group: 'ALL', amount: used, type: p.type, date: p.date, index: p._index });
+      return used;
+    }
+    let left = Math.max(0, Math.min(amount, principal)), used = 0;
+    for (const k of [].concat(cover)) {
+      if (!groups[k] || left <= 0) continue;
+      const u = Math.min(room(k), left);
       if (u <= 0) continue;
-      g.claim -= u; left -= u; used += u;
+      groups[k].restricted += u; left -= u; used += u;
       allocations.push({ group: k, amount: u, type: p.type, date: p.date, index: p._index });
     }
     return used;
@@ -176,7 +186,7 @@ export function compute(input, options = {}) {
       pays.splice(pays.indexOf(p) + 1, 0,
         ...(within > 0 ? [{ ...p, amount: within, _split: true }] : []),
         { date: p.date, type: 'jibai', amount: excess, application: 'legal', note: '人傷保険金額を超える支払（自賠責の立替払）', _index: p._index, _fromJinsho: true });
-      log.push({ step: '人傷保険金額を超える支払を自賠責の立替払として扱う', date: p.date, within, excess });
+      log.push({ step: '人傷保険金額を超える支払を自賠責の立替払として扱う', date: p.date, type: 'jinsho', paid: p.amount, limit: input.jinshoLimit, paidBefore: jinshoPaid, within, excess, overLimit: true });
       continue;
     }
     if (b.jinsho) {                           // 人傷：裁判基準差額説（元本のみ、支払日に填補）
@@ -192,10 +202,13 @@ export function compute(input, options = {}) {
     }
 
     if (b.social) {
-      const order = b.order === 'before' ? 'before' : (opt[b.order] === 'B' ? 'after' : 'before');
+      // order：before＝控除前相殺（減額してから控除）／after＝控除後相殺（控除してから減額）
+      //   U2 は 案A＝控除前相殺、案B＝控除後相殺。U9 は 案A＝減額の前に控除（控除後相殺）、案B＝減額の後に控除（控除前相殺）
+      const ORDER = { U2: { A: 'before', B: 'after' }, U9: { A: 'after', B: 'before' } };
+      const order = b.order === 'before' ? 'before' : ORDER[b.order][opt[b.order]];
       const timing = b.timing === 'tort' ? 'tort' : (opt[b.timing] === 'B' ? 'payment' : 'tort');
-      // 控除後相殺なら、給付額 × (1 − 過失割合) だけ請求権が減る（保険者の代位額も同じ）
-      const effective = order === 'after' ? Math.round(p.amount * (1 - neg)) : p.amount;
+      // 控除後相殺（減額の前に控除）なら、給付額 ×（1 − 素因減額）×（1 − 過失割合）だけ請求権が減る（保険者の代位額も同じ）
+      const effective = order === 'after' ? rnd(p.amount * (1 - pre) * (1 - neg)) : p.amount;
       const used = takeFromGroup(b.group, effective, p);
       if (timing === 'tort') reduceRetro(used); else reduceAt(used, p.date);
       subrogation.push({ payer: b.payer || p.type, type: p.type, date: p.date, amount: used, paid: p.amount, effective, discarded: effective - used, order, timing, index: p._index });
@@ -213,7 +226,7 @@ export function compute(input, options = {}) {
       const toPrin = takeFromGroup('ALL', p.amount - toInt, p);
       principal -= toPrin;
       segments = [{ from: p.date, principal }];
-      log.push({ step: '弁済（法定充当）', date: p.date, type: p.type, amount: p.amount, toInterest: toInt, toPrincipal: toPrin, principal });
+      log.push({ step: '弁済（法定充当）', date: p.date, type: p.type, amount: p.amount, toInterest: toInt, toPrincipal: toPrin, principal, fromJinsho: !!p._fromJinsho });
     } else if (app === 'principal_plus_interest') {
       const toPrin = takeFromGroup('ALL', p.amount, p);
       fixedInterest += interest(toPrin, rate, input.accidentDate, p.date, method(input.accidentDate));
@@ -226,13 +239,30 @@ export function compute(input, options = {}) {
     }
   }
 
+  // 費目を決めない支払を、費目拘束の給付が使った残りに順に割り当てる（図示・表示用。合計は変わらない）
+  const free = {};
+  for (const [k, g] of Object.entries(groups)) { g.afterNeg = g.claim; free[k] = room(k); }
+  const placed = [];
+  for (const a of allocations) {
+    if (a.group !== 'ALL') { placed.push(a); continue; }
+    let left = a.amount;
+    for (const k of Object.keys(groups)) {
+      if (left <= 0) break;
+      const u = Math.min(free[k], left);
+      if (u <= 0) continue;
+      free[k] -= u; left -= u;
+      placed.push({ ...a, group: k, amount: u });
+    }
+  }
+  for (const [k, g] of Object.entries(groups)) g.claim = free[k];   // 費目ごとの残額
+
   const attorney = opt.attorneyAmount ?? Math.floor(principal * opt.attorneyRate);
   const unpaidInterest = input.endDate ? accruedUntil(input.endDate) + arrears : null;
   const interestStart = segments[segments.length - 1].from;
   return {
     damageTotal, afterPredisposition: afterPre, afterNegligence: afterNeg,
     principal, attorney, interestStart, unpaidInterest, interestArrears: arrears, interestPaid, fixedInterest,
-    subrogation, jinsho: jinshoSummary(jinshoPaid, jinshoRange, jibaiRecoveries), groups, allocations, log,
+    subrogation, jinsho: jinshoSummary(jinshoPaid, jinshoRange, jibaiRecoveries), groups, allocations: placed, log,
   };
 }
 
