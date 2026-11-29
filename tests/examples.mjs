@@ -64,5 +64,17 @@ t('費目拘束：労災の給付は対応する費目を超えて引かない',
   assert.deepEqual([kyugyo.amount, kyugyo.discarded], [1500000, 300000]);  // 休業損害 150万が上限
   assert.equal(v.r.groups.solatium.claim, 1500000);                       // 慰謝料は手つかず
 });
+t('人傷会社が自賠責から受けた額のうち保持できる額の目安（東京高判令和7年8月20日）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'R05-10-16'));
+  assert.equal(run(s).r.jinsho.jibaiRetainable, 15000000);          // 支払 3000万 − 人傷保険金額 1500万
+  s.basic.jinshoJibaiStandard = '12000000';
+  const v = run(s);
+  assert.equal(v.r.jinsho.jibaiRetainable, 12000000);                // 自賠責基準の額が上限
+  assert.equal(v.r.principal, 17290006);                            // 被害者の請求額は変わらない
+  s.payments.push({ date: '2018-03-01', type: 'jinsho_jibai_recovery', amount: '14000000', application: '', note: '' });
+  assert.ok(run(s).warnings.some((w) => w.includes('目安')));
+  s.basic.jinshoLimit = '';
+  assert.equal(run(s).r.jinsho.jibaiRetainable, null);               // 人傷保険金額を入れないときは出さない
+});
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

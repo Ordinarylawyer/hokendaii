@@ -17,14 +17,23 @@ const issueOf = (id) => DATA.issues.find((u) => u.id === id);
 const caseLink = (id) => {
   const c = DATA.cases[id];
   if (!c) return esc(id);
-  return `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.holding)}">${esc(wareki(c.date, true))}判決</a>`;
+  const label = `${courtPrefix(c.court)}${wareki(c.date)}判決`;
+  return c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.holding)}">${esc(label)}</a>`
+    : `<span title="${esc(c.holding)}">${esc(label)}${c.reporter ? `（${esc(c.reporter)}）` : ''}</span>`;
 };
-function wareki(iso, courtStyle = false) {
+// 裁判所名 → 「最大判」「最判」「東京高判」など
+function courtPrefix(court = '') {
+  if (court.includes('大法廷')) return '最大判';
+  if (court.startsWith('最高裁')) return '最判';
+  const m = /^(.+?)(高裁|地裁|簡裁)/.exec(court);
+  return m ? `${m[1]}${{ 高裁: '高判', 地裁: '地判', 簡裁: '簡判' }[m[2]]}` : court;
+}
+function wareki(iso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '';
   const [y, m, d] = iso.split('-').map(Number);
   const eras = [['令和', '2019-05-01', 2018], ['平成', '1989-01-08', 1988], ['昭和', '1926-12-25', 1925]];
   for (const [name, start, base] of eras) {
-    if (iso >= start) { const n = y - base; return `${courtStyle ? '最判' : ''}${name}${n === 1 ? '元' : n}年${m}月${d}日`; }
+    if (iso >= start) { const n = y - base; return `${name}${n === 1 ? '元' : n}年${m}月${d}日`; }
   }
   return iso;
 }
@@ -41,7 +50,7 @@ const PAY_GROUPS = [
 // 種類を選んだときに出す説明（HTML。caseLink は下で定義）
 const PAY_HINT = {};
 function initPayHints() {
-  PAY_HINT.jinsho = `人傷会社から払われた額は、人傷一括払で加害者側の分（自賠責の分など）を含めて払われたときも、全額をここに入れます。「人身傷害保険」欄に人傷保険金額を入れておくと、累計がそれを超えた分は自賠責保険金の立替払として全額を控除し、遅延損害金から先に充当します（${caseLink('R05-10-16')}）。保険金額までの分は裁判基準差額説で計算します（${caseLink('H24-02-20')}）。`;
+  PAY_HINT.jinsho = `人傷会社から払われた額は、人傷一括払で加害者側の分（自賠責の分など）を含めて払われたときも、全額をここに入れます。「人身傷害保険」欄に人傷保険金額を入れておくと、累計がそれを超えた分は自賠責保険金の立替払として全額を控除し、遅延損害金から先に充当します（${caseLink('R05-10-16')}）。保険金額までの分は裁判基準差額説で計算します（${caseLink('H24-02-20')}）。被保険者が亡くなったときの人傷保険金は相続財産に属するので（${caseLink('R07-10-30')}）、相続人ごとに入れるときは相続分で分けた額を入れます。`;
   PAY_HINT.jinsho_jibai_recovery = `人傷会社が支払の後に自賠責から回収した額です。被害者の請求額からは引きません（${caseLink('R04-03-24')}）。人傷会社の加害者への求償額（U8）の計算にだけ使います。`;
   PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。遺族年金は受給権者の分だけです（${caseLink('S50-10-24')}）。`;
 }
@@ -131,6 +140,7 @@ function renderForm() {
     <div class="grid2">
       <label>人傷の保険金額（超えた支払は自賠責の立替払として扱う。空欄可）<input data-path="basic.jinshoLimit" inputmode="numeric" class="num" value="${esc(b.jinshoLimit)}"></label>
       <label>裁判基準損害額（空欄なら損害額の合計）<input data-path="basic.jinshoCourtStandard" inputmode="numeric" class="num" value="${esc(b.jinshoCourtStandard)}"></label>
+      <label>自賠責の支払基準で支払われるべき額（人傷会社が立替払として自賠責から受けられる額の上限。空欄可）<input data-path="basic.jinshoJibaiStandard" inputmode="numeric" class="num" value="${esc(b.jinshoJibaiStandard)}"></label>
     </div>
     <p class="hint">人傷保険金額は、人傷会社が支払った額のうち人傷保険金として扱う上限です。これを超えて払われた分（人傷一括払で自賠責の分を立て替えた分など）は、自賠責保険金の立替払として全額を控除します（${caseLink('R05-10-16')}）。</p>
     <label class="check"><input type="checkbox" data-path="basic.predispositionClause"${b.predispositionClause ? ' checked' : ''}> 約款に素因減額の定めがある（差額説の基準を素因減額後の損害額にする。最判令和7年7月4日）</label>
@@ -275,7 +285,7 @@ function renderResult() {
   ${issueList(v)}
 
   <h3>根拠</h3>
-  <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}（${esc(DATA.cases[id].caseNo)}${DATA.cases[id].reporter ? `・${esc(DATA.cases[id].reporter)}` : ''}）：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
+  <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}${DATA.cases[id].url ? `（${esc([DATA.cases[id].caseNo, DATA.cases[id].reporter].filter(Boolean).join('・'))}）` : ''}：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
   <details><summary>条文</summary><ul class="refs">${DATA.statutes.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
 
   <p class="report noprint"><a class="btn" href="${esc(reportUrl(v))}" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>
@@ -332,12 +342,15 @@ function subrogationTable(v) {
   if (r.jinsho) {
     const j = r.jinsho, u8 = issueOf('U8');
     html += `<h3>人身傷害保険会社の代位（求償）</h3><table class="list"><tbody>
-      <tr><th>支払った人傷保険金</th><td class="num">${yen(j.paid)}</td></tr>
+      <tr><th>支払った人傷保険金（人傷保険金額の範囲）</th><td class="num">${yen(j.paid)}</td></tr>
       <tr><th>代位の範囲（裁判基準差額説）</th><td class="num">${yen(j.subrogationRange)}</td></tr>
+      ${j.excess ? `<tr><th>人傷保険金額を超えて払った額（自賠責保険金の立替払）</th><td class="num">${yen(j.excess)}</td></tr>` : ''}
+      ${j.jibaiRetainable != null ? `<tr><th>人傷会社が自賠責から受けた額のうち保持できる額の目安（立替払の額${v.input.jinshoJibaiStandard != null ? '。自賠責基準の額が上限' : ''}）</th><td class="num">${yen(j.jibaiRetainable)}</td></tr>` : ''}
       <tr><th>人傷会社が自賠責から回収した額</th><td class="num">${yen(j.jibaiRecovered)}</td></tr>
       <tr><th>加害者への求償額 案A（${esc(u8.options.A)}）</th><td class="num">${yen(j.insurerClaim.A)}</td></tr>
       <tr><th>加害者への求償額 案B（${esc(u8.options.B)}）</th><td class="num">${yen(j.insurerClaim.B)}</td></tr>
     </tbody></table>
+    ${j.jibaiRetainable != null ? `<p class="hint">人傷保険金額を超えて払った分は自賠責保険金の立替払なので（${caseLink('R05-10-16')}）、人傷会社が自賠責から受けた額のうち立替払の額に相当する部分は、人傷会社の不当利得にならないとした事例があります（${caseLink('TK-R07-08-20')}。下級審）。自賠責への請求なので、自賠責の支払基準で支払われるべき額が上限になります。この目安は被害者の請求額と U8 の計算には使いません。</p>` : ''}
     <p class="hint">U8：${esc(u8.status)}（${esc(u8.caseNo)}、判決予定 ${esc(u8.judgmentDate)}）。代位の範囲は、人傷保険金と被害者の請求額の合計が裁判基準損害額を超える額です（最判平成24年2月20日・最判平成24年5月29日）。</p>`;
   }
   return html;

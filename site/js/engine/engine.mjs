@@ -83,8 +83,8 @@ export const BENEFITS = {
   kenpo_maiso:      { label: '健保・国保 埋葬料・葬祭費', group: 'funeral', timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: ['H17-06-02'] },
   kaigo_hoken:      { label: '介護保険 介護給付', group: 'care', timing: 'U6', social: true, order: 'U2', payer: '市町村（介護保険）', issues: ['U2', 'U6'], cases: [] },
   social_unspecified: { label: '社会保険給付（費目を限定せず控除。判決の数字の再現用）', group: 'ALL', timing: 'tort', social: true, order: 'before', payer: '社会保険者', cases: ['H22-09-13'] },
-  jinsho:           { label: '人身傷害保険金（人傷一括払の分を含む）', group: 'ALL', timing: 'payment', jinsho: true, payer: '人身傷害保険会社', issues: ['U4', 'U5', 'U7'], cases: ['H24-02-20', 'H24-05-29', 'R04-03-24', 'R05-10-16', 'R07-07-04'] },
-  jinsho_jibai_recovery: { label: '人傷会社が自賠責から回収した額（被害者の請求額から引かない）', group: 'NONE', recovery: true, issues: ['U8'], cases: ['R04-03-24', 'R05-10-16'] },   // 人傷社が自賠責から回収（被害者の請求額には影響しない）
+  jinsho:           { label: '人身傷害保険金（人傷一括払の分を含む）', group: 'ALL', timing: 'payment', jinsho: true, payer: '人身傷害保険会社', issues: ['U4', 'U5', 'U7'], cases: ['H24-02-20', 'H24-05-29', 'R04-03-24', 'R05-10-16', 'R07-07-04', 'R07-10-30'] },
+  jinsho_jibai_recovery: { label: '人傷会社が自賠責から回収した額（被害者の請求額から引かない）', group: 'NONE', recovery: true, issues: ['U8'], cases: ['R04-03-24', 'R05-10-16', 'TK-R07-08-20'] },   // 人傷社が自賠責から回収（被害者の請求額には影響しない）
   non_deductible:   { label: '控除しないもの（見舞金・特別支給金・搭乗者傷害保険金など）', group: null, cases: ['H08-02-23'] },
 };
 
@@ -131,6 +131,7 @@ export function compute(input, options = {}) {
   const jibaiRecoveries = [];
   let arrears = 0;                                // 法定充当で払いきれなかった遅延損害金
   let jinshoPaid = 0, jinshoRange = 0;            // 人傷保険金は複数回の支払を合算して差額説を当てる
+  let jinshoExcess = 0;                           // 人傷保険金額を超えて払った額（自賠責の立替払）
 
   const method = (from) => {
     if (opt.dayCount === 'accident_incl') return from === input.accidentDate ? 'days_incl' : 'days_excl';
@@ -183,6 +184,7 @@ export function compute(input, options = {}) {
       // 令和5年10月16日判決：人傷保険金額を超える支払は自賠責の立替払として全額控除（法定充当）
       const within = Math.max(0, input.jinshoLimit - jinshoPaid);
       const excess = p.amount - within;
+      jinshoExcess += excess;
       pays.splice(pays.indexOf(p) + 1, 0,
         ...(within > 0 ? [{ ...p, amount: within, _split: true }] : []),
         { date: p.date, type: 'jibai', amount: excess, application: 'legal', note: '人傷保険金額を超える支払（自賠責の立替払）', _index: p._index, _fromJinsho: true });
@@ -262,7 +264,7 @@ export function compute(input, options = {}) {
   return {
     damageTotal, afterPredisposition: afterPre, afterNegligence: afterNeg,
     principal, attorney, interestStart, unpaidInterest, interestArrears: arrears, interestPaid, fixedInterest,
-    subrogation, jinsho: jinshoSummary(jinshoPaid, jinshoRange, jibaiRecoveries), groups, allocations: placed, log,
+    subrogation, jinsho: jinshoSummary(jinshoPaid, jinshoRange, jibaiRecoveries, input, jinshoExcess), groups, allocations: placed, log,
   };
 }
 
@@ -270,12 +272,20 @@ export function compute(input, options = {}) {
 //  A（原審）：自賠責回収額と代位取得額を合わせても支払額を回収できない限り、回収額を引かない
 //            → min(代位額, 支払額 − 自賠責回収額)
 //  B        ：代位額から自賠責回収額を引く → max(0, 代位額 − 自賠責回収額)
-function jinshoSummary(paid, range, recoveries) {
-  if (!paid) return null;
+function jinshoSummary(paid, range, recoveries, input = {}, excess = 0) {
+  if (!paid && !excess) return null;
   const recovered = recoveries.reduce((s, r) => s + r.amount, 0);
+  // 人傷保険金額を超えて払った額は自賠責保険金の立替払（最判令和5年10月16日）。
+  // 人傷会社が自賠責から受けた額のうち立替払の額に相当する部分は、人傷会社の不当利得にならない
+  // （東京高判令和7年8月20日・判タ1549号59頁。下級審）。自賠責の支払基準で支払われるべき額が上限になる。
+  let jibaiRetainable = null;
+  if (excess > 0) {
+    jibaiRetainable = excess;
+    if (input.jinshoJibaiStandard != null) jibaiRetainable = Math.min(jibaiRetainable, input.jinshoJibaiStandard);
+  }
   return {
-    paid, subrogationRange: range, jibaiRecovered: recovered,
-    insurerClaim: { A: Math.max(0, Math.min(range, paid - recovered)), B: Math.max(0, range - recovered) },
+    paid, excess, subrogationRange: range, jibaiRecovered: recovered, jibaiRetainable,
+    insurerClaim: { A: Math.max(0, Math.min(range, paid + excess - recovered)), B: Math.max(0, range - recovered) },
   };
 }
 
