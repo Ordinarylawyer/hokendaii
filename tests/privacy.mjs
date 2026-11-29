@@ -44,9 +44,8 @@ t('X 等に貼ったときのカード（OGP）', () => {
   assert.equal(meta('property', 'og:url'), base);
   const img = meta('property', 'og:image');
   assert.ok(img && img.startsWith(base), `og:image が自分の公開ページの画像を指していない：${img}`);
-  // PNG は公開のときに tools/render-images.sh が SVG から作る（リポジトリには入れない）
-  const file = img.slice(base.length);
-  assert.ok(fs.existsSync(path.join(root, 'site', file)) || (file === 'og-image.png' && fs.existsSync(path.join(root, 'tools/og-image.svg'))), `og:image のファイルも元の SVG もない：${img}`);
+  assert.ok(fs.existsSync(path.join(root, 'site', img.slice(base.length))), `og:image のファイルが site/ にない：${img}`);
+  for (const f of ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) assert.ok(fs.existsSync(path.join(root, 'site', f)), `site/${f} がない`);
   assert.ok(meta('property', 'og:title') && meta('property', 'og:description'));
   assert.equal(meta('name', 'twitter:card'), 'summary_large_image');
 });

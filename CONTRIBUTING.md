@@ -16,6 +16,7 @@
 | 画面の「設例を開く」の設例（入力と期待値） | `site/js/app/examples.mjs`（`tests/examples.mjs` が期待値どおりかを確かめる） |
 | 入力画面・結果の表示 | `site/js/app/main.mjs`・`site/js/app/model.mjs`、`site/css/app.css` |
 | 図 | `site/js/app/charts.mjs` |
+| アイコン・ソーシャルプレビュー | `tools/icon/icon.svg`・`social-preview.svg` を直し、`sh tools/render-images.sh` で PNG を作り直す |
 | 判例・条文・未解決の論点・自賠責の保険金額・法定利率 | `data/*.json` を直してから `node tools/build-data.mjs` で `site/js/data.mjs` を作り直す（作り直していないとテストが失敗する） |
 | 計算の考え方 | `docs/spec.md`（計算を変えるときは一緒に直す） |
 

@@ -50,7 +50,7 @@
 | `docs/spec.md` | 論点・計算仕様書 |
 | `data/` | 判例・条文・未解決の論点・給付のルール・自賠責の保険金額・法定利率・テストケース |
 | `tests/` | 判例の数字の再現（`engine.mjs`）、設例（`examples.mjs`）、入力を外に出さない約束の検査（`privacy.mjs`）。`node tests/run.mjs` で全部 |
-| `tools/` | `build-data.mjs`（`data/` から `site/js/data.mjs` を作る）、`render-images.sh` と `og-image.svg`（アイコンとリンクのカードの PNG を公開のときに作る） |
+| `tools/` | `build-data.mjs`（`data/` から `site/js/data.mjs` を作る）、`icon/`（アイコンとソーシャルプレビューの原本の SVG）、`render-images.sh`（それらから PNG を作り直す） |
 
 ## 誤りの報告・改善の提案
 
