@@ -57,5 +57,12 @@ t('年金を減額の前に控除（U9 案A）と後に控除（案B）。自賠
   s.options.U9 = 'B';
   assert.equal(run(s).r.principal, 13899528 - 2400000);
 });
+t('費目拘束：労災の給付は対応する費目を超えて引かない', () => {
+  const v = run(stateFromExample(EXAMPLES.find((e) => e.id === 'common-himoku')));
+  const [ryoyo, kyugyo] = v.r.subrogation;
+  assert.deepEqual([ryoyo.amount, ryoyo.discarded], [1000000, 1000000]);   // 治療費 100万が上限
+  assert.deepEqual([kyugyo.amount, kyugyo.discarded], [1500000, 300000]);  // 休業損害 150万が上限
+  assert.equal(v.r.groups.solatium.claim, 1500000);                       // 慰謝料は手つかず
+});
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

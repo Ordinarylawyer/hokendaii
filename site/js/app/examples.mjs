@@ -27,6 +27,26 @@ export const EXAMPLES = [
     expect: { afterNegligence: 1728000, interestPaid: 20887, principal: 948887, unpaidInterest: 33068, attorney: 94888 },   // 手計算で確かめた値
   },
   {
+    id: 'common-himoku',
+    group: 'common',
+    title: '労災の給付が費目を超える事例（費目拘束）',
+    note: '架空の事例です。業務中の事故で被害者の過失が5割。治療費は全額を労災の療養給付（200万円）で、休業は労災の休業給付（給付基礎日額の6割、180万円）で受けています。労災の休業給付と「同一の事由」の関係に立つのは消極損害だけで、慰謝料・積極損害からは引けません（最判昭和62年7月10日）。療養給付も治療費に対応するものとして扱います（U10 案A）。そのため、過失相殺後の治療費100万円・休業損害150万円を超える部分（計130万円）は、慰謝料から引けません。慰謝料150万円はそのまま残ります。費目拘束がなければ請求額は400万円 − 380万円 = 20万円になるところです。休業特別支給金（2割）は損害から引きません（最判平成8年2月23日）。',
+    state: st({
+      basic: { accidentDate: '2024-10-01', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '50' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '2000000' },
+        { group: 'kyugyo', label: '休業損害', amount: '3000000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '3000000' },
+      ],
+      payments: [
+        { date: '2025-03-31', type: 'rosai_ryoyo', amount: '2000000', application: '', note: '療養給付（治療費の全額）' },
+        { date: '2025-03-31', type: 'rosai_kyugyo', amount: '1800000', application: '', note: '休業給付（6割）' },
+        { date: '2025-03-31', type: 'non_deductible', amount: '600000', application: '', note: '休業特別支給金（2割）' },
+      ],
+    }),
+    expect: { afterNegligence: 4000000, principal: 1500000 },   // 手計算で確かめた値
+  },
+  {
     id: 'common-kenpo',
     group: 'common',
     title: '健康保険で通院・過失あり（U2・U6）',
