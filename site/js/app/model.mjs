@@ -11,7 +11,7 @@ export function emptyState() {
     basic: {
       accidentDate: '', ratePercent: '', endDate: '',
       predispositionPercent: '', negligencePercent: '',
-      jinshoLimit: '', jinshoCourtStandard: '', predispositionClause: false,
+      jinshoLimit: '', jinshoCourtStandard: '', jinshoJibaiStandard: '', predispositionClause: false,
     },
     damages: [{ group: 'medical', label: '', amount: '' }],
     payments: [],
@@ -108,6 +108,7 @@ export function toInput(state) {
   if (b.endDate) input.endDate = b.endDate;
   if (amount(b.jinshoLimit) > 0) input.jinshoLimit = amount(b.jinshoLimit);
   if (amount(b.jinshoCourtStandard) > 0) input.jinshoCourtStandard = amount(b.jinshoCourtStandard);
+  if (b.jinshoJibaiStandard !== '' && Number.isFinite(num(b.jinshoJibaiStandard))) input.jinshoJibaiStandard = amount(b.jinshoJibaiStandard);
   return input;
 }
 
@@ -127,6 +128,10 @@ export function run(state) {
   const opt = toOptions(state);
   const r = compute(input, opt);
   const view = { ...v, ok: true, input, opt, r };
+  const j = r.jinsho;
+  if (j && j.jibaiOverRecovered > 0) {
+    view.warnings = [...view.warnings, `人傷会社の自賠責回収額（${j.jibaiRecovered.toLocaleString('ja-JP')}円）が、保持できる額の目安（${j.jibaiRetainable.toLocaleString('ja-JP')}円）を ${j.jibaiOverRecovered.toLocaleString('ja-JP')}円 超えています。超える分は、自賠責保険会社から返還を求められることがあります（人傷保険金額を超えて払った事例について東京高判令和7年8月20日）。`];
+  }
 
   // 社会保険者の代位額（自賠責の枠・支払原資の配分に使う）
   const insurerClaims = [];
