@@ -1,7 +1,7 @@
 // 画面の設例（site/js/app/examples.mjs）を、画面と同じ手順（model.mjs の run）で計算し、期待値と合うか確かめる
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
-import { run, stateFromExample, anonymize, normalize } from '../site/js/app/model.mjs';
+import { run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
 // 架空の設例の期待値（手計算で確かめた値）
 const FICTIONAL = { afterNegligence: 12120000, interestPaid: 357497, principal: 5297497, unpaidInterest: 185484, attorney: 529749 };
@@ -30,6 +30,20 @@ t('知らない欄・種類のある JSON を読み込んでも壊れない', ()
   assert.equal(s.damages[0].group, 'other');
   assert.equal(s.payments[0].type, 'non_deductible');
   assert.ok(!('evil' in s.basic));
+});
+t('事例に関係する未解決の論点だけを選ぶ', () => {
+  const ids = (ex) => [...relevantIssueIds(stateFromExample(EXAMPLES.find((e) => e.id === ex)))].sort().join(',');
+  assert.equal(ids('fictional'), 'U1,U10,U11,U3');
+  assert.equal(ids('H22-09-13'), 'U11');                     // 年金はあるが過失相殺・素因減額がない
+  assert.equal(ids('R04-03-24'), 'U11,U4,U5,U8');
+  const s = emptyState();
+  s.basic.negligencePercent = '20';
+  s.payments = [{ date: '2024-05-01', type: 'kenpo_ryoyo', amount: '100000', application: '', note: '' },
+                { date: '2024-05-01', type: 'pension', amount: '100000', application: '', note: '' },
+                { date: '2024-05-01', type: 'jinsho', amount: '100000', application: '', note: '' }];
+  assert.equal([...relevantIssueIds(s)].sort().join(','), 'U11,U2,U4,U5,U6,U7,U9');
+  s.basic.negligencePercent = '';
+  assert.ok(!relevantIssueIds(s).has('U2') && !relevantIssueIds(s).has('U9'));
 });
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

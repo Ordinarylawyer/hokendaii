@@ -2,7 +2,7 @@
 // 入力はこのページの変数の中だけで扱う。通信・ブラウザへの保存はしない。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
-import { emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE } from './model.mjs';
+import { emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds } from './model.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch } from './charts.mjs';
 
@@ -53,14 +53,18 @@ const DAYCOUNT = {
 
 // ---------- 入力欄 ----------
 function renderForm() {
+  lastRelevant = [...relevantIssueIds(state)].sort().join(',');
   const b = state.basic, o = state.options, rc = state.recovery;
   const auto = legalRate(b.accidentDate);
+  const rel = relevantIssueIds(state);
   const issueSelect = (id) => {
     const u = issueOf(id);
-    return `<label class="issue">
-      <span class="t">${esc(id)} ${esc(u.title)} ${u.pending ? `<em class="badge">判決待ち ${esc(u.judgmentDate)}</em>` : ''}</span>
-      <select data-path="options.${id}">${Object.entries(u.options).map(([k, v]) => opt(k, `案${k}：${v}${k === u.default ? '（初期値）' : ''}`, o[id])).join('')}</select>
-      <span class="hint">${esc(u.status)}</span></label>`;
+    const chosen = u.options[o[id]];
+    return `<details class="issue${rel.has(id) ? ' rel' : ''}" data-issue="${id}"${rel.has(id) ? ' open' : ''}>
+      <summary><span class="t">${esc(id)} ${esc(u.title)}</span>${u.pending ? ` <em class="badge">判決待ち ${esc(u.judgmentDate)}</em>` : ''}${rel.has(id) ? ' <em class="badge rel">この事例に関係</em>' : ''}
+        <span class="cur">案${esc(o[id])}：${esc(chosen)}</span></summary>
+      <label>案を選ぶ<select data-path="options.${id}">${Object.entries(u.options).map(([k, v]) => opt(k, `案${k}：${v}${k === u.default ? '（初期値）' : ''}`, o[id])).join('')}</select></label>
+      <span class="hint">${esc(u.status)}</span></details>`;
   };
   $('#form').innerHTML = `
   <section class="card">
@@ -125,10 +129,8 @@ function renderForm() {
 
   <section class="card">
     <h2>未解決の論点（案を選ぶ）</h2>
-    ${COMPARABLE.map(issueSelect).join('')}
-    <label class="issue"><span class="t">U11 ${esc(issueOf('U11').title)}</span>
-      <select data-path="options.U11">${Object.entries(issueOf('U11').options).map(([k, v]) => opt(k, `案${k}：${v}`, o.U11)).join('')}</select>
-      <span class="hint">${esc(issueOf('U11').status)}</span></label>
+    <p class="hint">入れた事例に関係する論点だけを開いています（閉じている論点も、開けば案を選べます）。</p>
+    ${[...COMPARABLE, 'U11'].map(issueSelect).join('')}
     <p class="hint">U3（支払原資が足りないとき）と U8（人傷会社の求償額）は、両案を並べて表示します。U4・U5・U7 の扱いは結果の「論点の一覧」にあります。</p>
   </section>
 
@@ -159,7 +161,25 @@ function renderForm() {
 }
 
 // ---------- 結果 ----------
+// 入力が変わって関係する論点が変わったら、入力欄の論点の開閉を合わせる（変わらないときは利用者の開閉のまま）
+let lastRelevant = '';
+function syncIssueDetails() {
+  const rel = relevantIssueIds(state);
+  const key = [...rel].sort().join(',');
+  if (key === lastRelevant) return;
+  lastRelevant = key;
+  for (const d of document.querySelectorAll('details.issue[data-issue]')) {
+    const on = rel.has(d.dataset.issue);
+    d.open = on;
+    d.classList.toggle('rel', on);
+    const b = d.querySelector('.badge.rel');
+    if (on && !b) d.querySelector('summary .t').insertAdjacentHTML('afterend', ' <em class="badge rel">この事例に関係</em>');
+    if (!on && b) b.remove();
+  }
+}
+
 function renderResult() {
+  syncIssueDetails();
   const el = $('#result');
   const v = run(state);
   if (!v.ok) {
@@ -242,7 +262,7 @@ function renderResult() {
   ${recoveryTables(v)}
   ${compareTable(v)}
 
-  <h3>論点の一覧</h3>
+  <h3>論点の一覧（この事例に関係するもの）</h3>
   ${issueList(v)}
 
   <h3>根拠</h3>
@@ -345,12 +365,16 @@ function issueList(v) {
     U7: '人傷の代位額は社会保険給付を考えずに計算し、元本の残額を上限とする。約款の控除条項による調整はアプリ外',
     U8: '両案を並べる',
   };
-  return `<div class="scroll"><table class="list issues"><thead><tr><th>論点</th><th>このアプリの扱い</th><th>状況</th></tr></thead><tbody>
-  ${DATA.issues.map((u) => {
+  const row = (u) => {
     const sel = state.options[u.id];
     const h = how[u.id] || (sel ? `案${sel}：${u.options[sel]}` : '');
     return `<tr><td>${esc(u.id)} ${esc(u.title)}${u.pending ? `<div><em class="badge">判決待ち ${esc(u.judgmentDate)}（${esc(u.caseNo)}）</em></div>` : ''}</td><td>${esc(h)}</td><td class="sm">${esc(u.status)}</td></tr>`;
-  }).join('')}</tbody></table></div>
+  };
+  const table = (list) => `<table class="list issues"><thead><tr><th>論点</th><th>このアプリの扱い</th><th>状況</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`;
+  const rel = DATA.issues.filter((u) => v.relevant.has(u.id));
+  const other = DATA.issues.filter((u) => !v.relevant.has(u.id));
+  return `${rel.length ? table(rel) : '<p class="hint">この事例に関係する未解決の論点はありません。</p>'}
+  ${other.length ? `<details class="others"><summary>この事例に関係しない論点（${other.length}件）</summary>${table(other)}</details>` : ''}
   <p class="hint">判決待ちの事件：${DATA.pending.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.caseNo)}</a>（${esc(p.date)}）`).join('、')}（最高裁判所「開廷期日情報」）。データの時点：${esc(DATA.asOf)}。</p>`;
 }
 
@@ -381,6 +405,11 @@ function onInput(e) {
   const path = el.dataset.path;
   if (!path) return;
   setPath(path, el.type === 'checkbox' ? el.checked : el.value);
+  if (path.startsWith('options.U')) {
+    const d = el.closest('details.issue');
+    const cur = d && d.querySelector('.cur');
+    if (cur) cur.textContent = `案${el.value}：${issueOf(path.slice(8)).options[el.value]}`;
+  }
   if (path === 'basic.accidentDate') {
     const auto = legalRate(el.value);
     const ri = $('#rate-input');
