@@ -153,20 +153,36 @@ export function run(state) {
     const args = { fund, victimClaim: view.victimTotal, insurerClaims: view.insurerClaims };
     view.fund = { fund, A: allocateFund({ ...args, mode: 'A' }), B: allocateFund({ ...args, mode: 'B' }) };
   }
-  view.compare = compareOptions(state, input);
+  view.relevant = relevantIssueIds(state);
+  view.compare = compareOptions(state, input, view.relevant);
   return view;
 }
 
 // 未解決論点の案ごとに結果を比べる（入力に関係する論点だけ）
 export const COMPARABLE = ['U1', 'U2', 'U6', 'U9', 'U10'];
-export function relevantIssues(input) {
-  const set = new Set();
-  for (const p of input.payments) for (const u of BENEFITS[p.type]?.issues || []) set.add(u);
-  if (input.payments.some((p) => (p.application || 'default') !== 'default' || ['jibai', 'nini'].includes(p.type))) set.add('application');
-  return set;
+// 入力した事例に関係する未解決の論点（画面では、これだけを開いて表示する）
+// 入力の途中（事故日がないなど）でも判定できるよう、state から直接見る
+export function relevantIssueIds(state) {
+  const types = new Set(state.payments.filter((p) => amount(p.amount) > 0).map((p) => p.type));
+  const has = (...ts) => ts.some((t) => types.has(t));
+  const neg = percent(state.basic.negligencePercent) > 0;
+  const pre = percent(state.basic.predispositionPercent) > 0;
+  const kenpo = has('kenpo_ryoyo', 'kenpo_shobyo', 'kenpo_maiso', 'kaigo_hoken');
+  const social = [...types].some((t) => BENEFITS[t]?.social);
+  const ids = new Set();
+  if (has('rosai_kyugyo', 'rosai_shogai', 'rosai_izoku')) ids.add('U1');
+  if (kenpo && neg) ids.add('U2');
+  if (amount(state.recovery.fund) > 0) ids.add('U3');
+  if (has('jinsho')) { ids.add('U4'); ids.add('U5'); }
+  if (kenpo) ids.add('U6');
+  if (has('jinsho') && social) ids.add('U7');
+  if (has('jinsho_jibai_recovery')) ids.add('U8');
+  if (has('pension') && (neg || pre)) ids.add('U9');
+  if (has('rosai_ryoyo')) ids.add('U10');
+  if (social || has('jinsho')) ids.add('U11');
+  return ids;
 }
-function compareOptions(state, input) {
-  const rel = relevantIssues(input);
+function compareOptions(state, input, rel) {
   const rows = [];
   for (const id of COMPARABLE) {
     if (!rel.has(id)) continue;
