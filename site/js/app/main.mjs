@@ -270,12 +270,7 @@ function renderResult() {
   ${logTable(v)}
 
   <h3>費目ごと</h3>
-  <table class="list"><thead><tr><th>費目</th><th>損害額</th><th>素因減額後</th><th>引かれた額</th><th>残額</th></tr></thead><tbody>
-  ${Object.entries(r.groups).map(([k, g]) => {
-    const used = r.allocations.filter((a) => a.group === k).reduce((s, a) => s + a.amount, 0);
-    return `<tr><td>${esc(GROUPS[k] || k)}</td><td class="num">${yen(g.court)}</td><td class="num">${yen(g.afterPre)}</td><td class="num">${yen(used)}</td><td class="num">${yen(g.claim)}</td></tr>`;
-  }).join('')}
-  </tbody></table>
+  ${groupTable(v)}
 
   ${subrogationTable(v)}
   ${recoveryTables(v)}
@@ -296,6 +291,21 @@ function renderResult() {
     const w = document.createElement('div'); w.className = 'scroll';
     t.replaceWith(w); w.appendChild(t);
   }
+}
+
+function groupTable(v) {
+  const r = v.r, pre = v.input.predisposition, neg = v.input.negligence;
+  const rows = Object.entries(r.groups).map(([k, g]) => {
+    const used = r.allocations.filter((a) => a.group === k).reduce((s, a) => s + a.amount, 0);
+    return { label: GROUPS[k] || k, court: g.court, afterPre: g.afterPre, afterNeg: g.afterNeg, used, left: g.claim };
+  });
+  const sum = (key) => rows.reduce((s, x) => s + x[key], 0);
+  const total = { label: '合計', court: sum('court'), afterPre: sum('afterPre'), afterNeg: sum('afterNeg'), used: sum('used'), left: sum('left') };
+  const cells = (x) => `<td class="num">${yen(x.court)}</td>${pre ? `<td class="num">${yen(x.afterPre)}</td>` : ''}<td class="num">${yen(x.afterNeg)}</td><td class="num">${yen(x.used)}</td><td class="num">${yen(x.left)}</td>`;
+  return `<table class="list"><thead><tr><th>費目</th><th>損害額</th>${pre ? `<th>素因減額後（${pct(pre)}減）</th>` : ''}<th>過失相殺後（過失${pct(neg)}）</th><th>既払金・給付で引いた額</th><th>残額</th></tr></thead><tbody>
+  ${rows.map((x) => `<tr><td>${esc(x.label)}</td>${cells(x)}</tr>`).join('')}
+  <tr class="total"><th>合計</th>${cells(total)}</tr></tbody></table>
+  <p class="hint">費目拘束のある給付（労災・年金・健保・介護保険）は、その費目の過失相殺後の額が上限です。自賠責・任意保険・人傷のように費目を決めない支払は、表示のため、残りの費目に順に割り当てています。</p>`;
 }
 
 function logTable(v) {
