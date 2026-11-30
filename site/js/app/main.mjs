@@ -2,8 +2,9 @@
 // 入力はこのページの変数の中だけで扱う。通信・ブラウザへの保存はしない。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
-import { emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds } from './model.mjs';
+import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds } from './model.mjs';
 import { EXAMPLES } from './examples.mjs';
+import { pct, wareki, nextDay } from './format.mjs';
 import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
 
 const REPO = 'https://github.com/Ordinarylawyer/hokendaii';
@@ -12,7 +13,6 @@ let state = emptyState();
 // ---------- 小道具 ----------
 const $ = (s, el = document) => el.querySelector(s);
 const opt = (value, label, cur) => `<option value="${esc(value)}"${String(cur) === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
-const pct = (r) => `${+(r * 100).toFixed(4)}%`;
 const issueOf = (id) => DATA.issues.find((u) => u.id === id);
 const caseLink = (id) => {
   const c = DATA.cases[id];
@@ -28,16 +28,6 @@ function courtPrefix(court = '') {
   const m = /^(.+?)(高裁|地裁|簡裁)/.exec(court);
   return m ? `${m[1]}${{ 高裁: '高判', 地裁: '地判', 簡裁: '簡判' }[m[2]]}` : court;
 }
-function wareki(iso) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '';
-  const [y, m, d] = iso.split('-').map(Number);
-  const eras = [['令和', '2019-05-01', 2018], ['平成', '1989-01-08', 1988], ['昭和', '1926-12-25', 1925]];
-  for (const [name, start, base] of eras) {
-    if (iso >= start) { const n = y - base; return `${name}${n === 1 ? '元' : n}年${m}月${d}日`; }
-  }
-  return iso;
-}
-const nextDay = (iso) => { const t = new Date(`${iso}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 
 const PAY_GROUPS = [
   ['加害者側の支払', ['jibai', 'nini']],
@@ -209,35 +199,7 @@ function renderResult() {
   const unpaid = r.unpaidInterest ?? r.interestArrears;
   const warn = v.warnings.length ? `<div class="msg warn"><ul>${v.warnings.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : '';
 
-  // 主文の形の記載
-  const segFrom = r.interestStart;
-  const excludesStart = (from) => {
-    const m = v.opt.dayCount;
-    if (from === input.accidentDate) return false;
-    return !['days_incl', 'years_plus_days_incl'].includes(m);
-  };
-  const start = segFrom === input.accidentDate ? segFrom : (excludesStart(segFrom) ? nextDay(segFrom) : segFrom);
-  // 基準日を入れたときは、基準日までの遅延損害金を加え、翌日以後の遅延損害金を付ける
-  const lump = r.principal + r.attorney + (input.endDate ? unpaid : r.interestArrears) + r.fixedInterest;
-  const parts = [];
-  if (input.endDate) {
-    // 基準日までの遅延損害金は元本の分だけ。弁護士費用は事故日から（最判昭和58年9月6日）
-    if (r.principal) parts.push(`うち${yen(r.principal)}に対する${wareki(nextDay(input.endDate))}`);
-    if (r.attorney) parts.push(`うち${yen(r.attorney)}に対する${wareki(input.accidentDate)}`);
-  } else if (start === input.accidentDate) {
-    if (r.principal + r.attorney) parts.push(`うち${yen(r.principal + r.attorney)}に対する${wareki(input.accidentDate)}`);
-  } else {
-    if (r.principal) parts.push(`うち${yen(r.principal)}に対する${wareki(start)}`);
-    if (r.attorney) parts.push(`うち${yen(r.attorney)}に対する${wareki(input.accidentDate)}`);
-  }
-  const rateText = `年${pct(input.rate).replace('%', '')}パーセント`;
-  const shubun = lump <= 0 ? '請求できる額はありません。'
-    : `${yen(lump)}${parts.length ? `及び${parts.join('から、')}から${parts.length > 1 ? '各' : ''}支払済みまで${rateText}の割合による金員` : ''}`;
-  const shubunNote = [
-    input.endDate ? `元本に対する${wareki(input.endDate)}までの遅延損害金 ${yen(unpaid)} を含む。` : '',
-    r.interestArrears && !input.endDate ? `充当しきれなかった遅延損害金 ${yen(r.interestArrears)} を含む。` : '',
-    r.fixedInterest ? `元本充当額の確定遅延損害金 ${yen(r.fixedInterest)} を含む。` : '',
-  ].join('');
+  const { text: shubun, note: shubunNote } = shubunText(v);
 
   const typesUsed = [...new Set(input.payments.map((p) => p.type))];
   const caseIds = [...new Set(typesUsed.flatMap((t) => BENEFITS[t]?.cases || []))].sort();
