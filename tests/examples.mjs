@@ -102,5 +102,16 @@ t('図1 と案ごとの並列表示が控除の順序どおりに並ぶ', () => 
   const flow = orderFlow(c.results.map((x) => ({ ...x, selected: x.option === c.selected })), v.input);
   assert.ok(flow.includes('残 722,000円') && flow.includes('残 932,000円'));
 });
+t('素因減額と過失相殺がある事例で、控除の順序の案を切り替える', () => {
+  const ex = (id) => stateFromExample(EXAMPLES.find((e) => e.id === id));
+  const alt = (id, key, val) => { const s = ex(id); s.options[key] = val; return run(s).r.principal; };
+  assert.equal(alt('pre-pension', 'U9', 'B'), 15074673 - 6000000);              // 年金を減額の後に全額引く（案Aは 600万 × 0.8 × 0.95 = 456万）
+  assert.equal(alt('pre-kenpo', 'U2', 'B'), 2952000 - (1050000 + 400000) * 0.72 - 450000);
+  assert.equal(alt('pre-kaigo', 'U2', 'B'), 8190000 - (2700000 + 3600000) * 0.63 - 700000);
+  const s = ex('pre-jinsho'); s.basic.predispositionClause = false;
+  assert.equal(run(s).r.jinsho.subrogationRange, 420000);                       // 基準が素因減額前の 700万になる
+  const k = run(ex('pre-kaigo')).r.subrogation;
+  assert.deepEqual(k.map((x) => x.discarded), [810000, 1080000]);              // 案Aでは費目拘束で頭打ち
+});
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

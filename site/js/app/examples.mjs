@@ -235,4 +235,101 @@ export const EXAMPLES = [
     }),
     expect: { afterNegligence: 22304026, jinshoRange: 0 },
   },
+{
+    id: 'pre-pension', group: 'pre',
+    title: '障害年金・素因減額20%と過失5%（U9）',
+    note: '架空の事例です。最高裁で判決待ちの令和7年(受)第351号と同じ型（被害者の過失5%、既往症による減額20%）にしています（数字はその事件のものではありません）。障害基礎年金・障害厚生年金の支給確定分を、減額の前に引くか（案A・原審）後に引くか（案B）で、残元本が変わります。',
+    state: st({
+      basic: { accidentDate: '2023-06-01', ratePercent: '', endDate: '', predispositionPercent: '20', negligencePercent: '5' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '2000000' },
+        { group: 'kyugyo', label: '休業損害', amount: '3000000' },
+        { group: 'ippitsu', label: '後遺障害逸失利益', amount: '20000000' },
+        { group: 'solatium', label: '傷害慰謝料・後遺障害慰謝料', amount: '10000000' },
+      ],
+      payments: [
+        { date: '2023-12-28', type: 'nini', amount: '2000000', application: 'principal_waive', note: '治療費（任意保険の一括対応）' },
+        { date: '2024-09-30', type: 'jibai', amount: '10510000', application: '', note: '後遺障害7級' },
+        { date: '2025-12-01', type: 'pension', amount: '6000000', application: '', note: '障害基礎年金・障害厚生年金（支給確定分）' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    expect: { afterPredisposition: 28000000, afterNegligence: 26600000, interestPaid: 984673, principal: 10514673, attorney: 1051467 },   // 手計算で確かめた値
+  },
+  {
+    id: 'pre-kenpo', group: 'pre',
+    title: '健康保険（療養の給付・傷病手当金）・素因減額10%と過失20%（U2）',
+    note: '架空の事例です。治療に健康保険を使い（治療費の総額150万円のうち105万円が療養の給付）、会社員なので休業中に傷病手当金を受けています。どちらも健保の給付なので、過失相殺・素因減額の前に引くか後に引くか（U2）、不法行為の時に填補されたとみるか（U6）で結果が変わります。自己負担分は任意保険が立て替えています。',
+    state: st({
+      basic: { accidentDate: '2024-03-01', ratePercent: '', endDate: '', predispositionPercent: '10', negligencePercent: '20' },
+      damages: [
+        { group: 'medical', label: '治療費（総額）', amount: '1500000' },
+        { group: 'kyugyo', label: '休業損害', amount: '800000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '1800000' },
+      ],
+      payments: [
+        { date: '2024-08-31', type: 'kenpo_ryoyo', amount: '1050000', application: '', note: '療養の給付（7割）' },
+        { date: '2024-09-30', type: 'kenpo_shobyo', amount: '400000', application: '', note: '傷病手当金' },
+        { date: '2024-10-31', type: 'nini', amount: '450000', application: 'principal_waive', note: '自己負担分の立替' },
+      ],
+    }),
+    expect: { afterPredisposition: 3690000, afterNegligence: 2952000, principal: 1052000 },   // 手計算で確かめた値
+  },
+  {
+    id: 'pre-kaigo', group: 'pre',
+    title: '介護保険と後期高齢者医療・素因減額30%と過失10%（U2・U6）',
+    note: '架空の事例です。高齢の歩行者で、既往症による減額が30%、過失が10%。治療は後期高齢者医療（9割給付。種類は「健保・国保 療養の給付」で入れています）、事故後の介護は介護保険（9割給付）を使っています。介護保険の給付は介護費からしか引けません（費目拘束）。',
+    state: st({
+      basic: { accidentDate: '2023-10-10', ratePercent: '', endDate: '', predispositionPercent: '30', negligencePercent: '10' },
+      damages: [
+        { group: 'medical', label: '治療費（総額）', amount: '3000000' },
+        { group: 'care', label: '介護費（症状固定まで）', amount: '4000000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '6000000' },
+      ],
+      payments: [
+        { date: '2024-03-31', type: 'kenpo_ryoyo', amount: '2700000', application: '', note: '後期高齢者医療の療養の給付（9割）' },
+        { date: '2025-03-31', type: 'kaigo_hoken', amount: '3600000', application: '', note: '介護給付（9割）' },
+        { date: '2025-04-30', type: 'nini', amount: '700000', application: 'principal_waive', note: '自己負担分の立替' },
+      ],
+    }),
+    expect: { afterPredisposition: 9100000, afterNegligence: 8190000, principal: 3080000 },   // 手計算で確かめた値
+  },
+  {
+    id: 'pre-rosai', group: 'pre',
+    title: '労災・素因減額20%と過失30%（控除前相殺・費目拘束）',
+    note: '架空の事例です。労災の給付は、素因減額・過失相殺をした後の額から引きます（控除前相殺。最判平成元年4月11日）。案の切替えはありません。減額後の治療費・休業損害を超える給付は、ほかの費目から引けません（費目拘束）。自賠責（12級）は人損全体に充てます。',
+    state: st({
+      basic: { accidentDate: '2024-02-15', ratePercent: '', endDate: '', predispositionPercent: '20', negligencePercent: '30' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '2500000' },
+        { group: 'kyugyo', label: '休業損害', amount: '2000000' },
+        { group: 'ippitsu', label: '後遺障害逸失利益（12級）', amount: '6000000' },
+        { group: 'solatium', label: '傷害慰謝料・後遺障害慰謝料', amount: '4500000' },
+      ],
+      payments: [
+        { date: '2024-08-30', type: 'rosai_ryoyo', amount: '2500000', application: '', note: '療養給付（治療費の全額）' },
+        { date: '2024-08-30', type: 'rosai_kyugyo', amount: '1200000', application: '', note: '休業給付（6割）' },
+        { date: '2025-02-28', type: 'rosai_shogai', amount: '2000000', application: '', note: '障害一時金（12級）' },
+        { date: '2025-03-31', type: 'jibai', amount: '2240000', application: '', note: '後遺障害12級' },
+      ],
+    }),
+    expect: { afterPredisposition: 12000000, afterNegligence: 8400000, interestPaid: 128054, principal: 1688054 },   // 手計算で確かめた値
+  },
+  {
+    id: 'pre-jinsho', group: 'pre',
+    title: '人身傷害保険・素因減額20%と過失30%（約款の素因減額の定め）',
+    note: '架空の事例です。自分の人身傷害保険から350万円を受け取っています。約款に既存の障害・疾病の影響を除いて支払う定めがあり、裁判所が素因減額をした疾患がこれに当たるときは、差額説の基準は素因減額後の損害額になります（最判令和7年7月4日）。「人身傷害保険」欄のチェックを外すと、定めがない場合（基準は素因減額前の損害額）と比べられます。',
+    state: st({
+      basic: { accidentDate: '2024-01-20', ratePercent: '', endDate: '', predispositionPercent: '20', negligencePercent: '30', predispositionClause: true },
+      damages: [
+        { group: 'kyugyo', label: '休業損害', amount: '1000000' },
+        { group: 'ippitsu', label: '後遺障害逸失利益', amount: '3000000' },
+        { group: 'solatium', label: '傷害慰謝料・後遺障害慰謝料', amount: '3000000' },
+      ],
+      payments: [
+        { date: '2024-12-20', type: 'jinsho', amount: '3500000', application: '', note: '' },
+      ],
+    }),
+    expect: { afterPredisposition: 5600000, afterNegligence: 3920000, principal: 2100000, jinshoRange: 1820000 },   // 手計算で確かめた値
+  },
 ];
