@@ -1,6 +1,7 @@
 // 画面の設例（site/js/app/examples.mjs）を、画面と同じ手順（model.mjs の run）で計算し、期待値と合うか確かめる
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
+import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
 import { run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
 // 架空の設例の期待値（手計算で確かめた値）
@@ -80,6 +81,26 @@ t('保持できる額の目安：自賠責基準の額が上限・被害者の�
   const v = run(s);
   assert.equal(v.r.jinsho.jibaiRetainable, 12000000);
   assert.equal(v.r.principal, 17290006);
+});
+t('控除の順序を式で示す（U2 案A・案B、U9 案A）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-kenpo'));
+  let v = run(s);
+  assert.equal(formulaText(v.r, v.input).text, '(2,460,000 × 0.7) − 700,000 − 300,000 = 722,000円');
+  s.options.U2 = 'B';
+  v = run(s);
+  assert.equal(formulaText(v.r, v.input).text, '((2,460,000 − 700,000) × 0.7) − 300,000 = 932,000円');
+  const d = run(stateFromExample(EXAMPLES.find((e) => e.id === 'common-death')));
+  assert.equal(formulaText(d.r, d.input).text, '((35,500,000 − 2,400,000) × 0.8) − 14,500,472 = 11,979,528円');
+});
+t('図1 と案ごとの並列表示が控除の順序どおりに並ぶ', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-kenpo'));
+  s.options.U2 = 'B';
+  const v = run(s);
+  const svg = waterfall(v);
+  assert.ok(svg.indexOf('健保 療養（減額前）') < svg.indexOf('過失相殺'));
+  const c = v.compare.find((x) => x.id === 'U2');
+  const flow = orderFlow(c.results.map((x) => ({ ...x, selected: x.option === c.selected })), v.input);
+  assert.ok(flow.includes('残 722,000円') && flow.includes('残 932,000円'));
 });
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

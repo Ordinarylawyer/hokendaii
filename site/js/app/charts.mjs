@@ -60,41 +60,124 @@ export function legend(items) {
 // 凡例用の大まかな種類名
 export const categoryLabel = (type) => (type?.startsWith('rosai') ? '労災' : type?.startsWith('kenpo') ? '健保' : shortLabel(type));
 
-// 1 ウォーターフォール：損害額から残元本まで
-export function waterfall(view) {
-  const r = view.r;
-  const rows = [];
-  rows.push({ label: '損害額', from: 0, to: r.damageTotal, color: COLOR.remain, kind: 'total' });
-  let cur = r.damageTotal;
-  if (r.afterPredisposition !== r.damageTotal) { rows.push({ label: '素因減額', from: r.afterPredisposition, to: cur, color: COLOR.predisposition }); cur = r.afterPredisposition; }
-  if (r.afterNegligence !== cur) { rows.push({ label: '過失相殺', from: r.afterNegligence, to: cur, color: COLOR.negligence }); cur = r.afterNegligence; }
-  rows.push({ label: '過失相殺後', from: 0, to: cur, color: COLOR.remain, kind: 'total' });
+// 控除の順序に沿った計算の段階（図1・計算式・案ごとの並列表示で共通に使う）
+//   損害額 → 減額の前に控除する給付（控除後相殺） → 素因減額 → 過失相殺 → 減額の後に控除する給付（控除前相殺）
+//   → 費目を決めない支払（元本に充てた分） → 残元本
+//   減額の前に控除する給付は、請求権を「給付額 ×（1 − 素因）×（1 − 過失）」だけ減らすので、
+//   減額前の段階では「その額 ÷（1 − 素因）÷（1 − 過失）」（費目拘束で頭打ちでなければ給付額そのもの）として表示する。
+export function deductionSteps(r, input) {
+  const p = input.predisposition || 0, n = input.negligence || 0;
+  const keep = (1 - p) * (1 - n);
+  const subByIndex = new Map(r.subrogation.filter((x) => x.type !== 'jinsho').map((x) => [x.index, x]));
   const byIndex = new Map();
   for (const a of r.allocations) {
     const k = a.index ?? -1;
-    const e = byIndex.get(k) || { type: a.type, date: a.date, amount: 0 };
+    const e = byIndex.get(k) || { type: a.type, date: a.date, amount: 0, index: k };
     e.amount += a.amount; byIndex.set(k, e);
   }
-  const list = [...byIndex.entries()].sort((x, y) => (x[1].date < y[1].date ? -1 : x[1].date > y[1].date ? 1 : x[0] - y[0]));
-  for (const [, e] of list) {
-    if (!e.amount) continue;
-    rows.push({ label: `${shortLabel(e.type)} ${e.date.slice(2).replace(/-/g, '.')}`, from: cur - e.amount, to: cur, color: colorOf(e.type) });
+  const list = [...byIndex.values()].filter((e) => e.amount).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.index - y.index));
+  const before = [], after = [], others = [];
+  for (const e of list) {
+    const sub = subByIndex.get(e.index);
+    if (sub && sub.order === 'after' && (p || n)) after.push({ ...e, shown: keep > 0 ? Math.round(e.amount / keep) : e.amount });
+    else if (sub) before.push(e);
+    else others.push(e);
+  }
+  const D = r.damageTotal;
+  const afterSum = after.reduce((s, e) => s + e.amount, 0);
+  const shownSum = after.reduce((s, e) => s + e.shown, 0);
+  const s1 = D - shownSum;                                  // 減額前に給付を引いた額
+  const s3 = r.afterNegligence - afterSum;                  // 減額後（＝ s1 ×（1 − 素因）×（1 − 過失））
+  const s2 = p ? Math.round(s1 * (1 - p)) : s1;             // 素因減額後（表示用）
+  return { D, p, n, after, before, others, s1, s2, s3, principal: r.principal };
+}
+
+// 1 ウォーターフォール：損害額から残元本まで（控除の順序どおりに並べる）
+export function waterfall(view) {
+  const r = view.r;
+  const st = deductionSteps(r, view.input);
+  const rows = [];
+  const dt = (e) => e.date.slice(2).replace(/-/g, '.');
+  rows.push({ label: '損害額', from: 0, to: st.D, color: COLOR.remain, kind: 'total' });
+  let cur = st.D;
+  for (const e of st.after) { rows.push({ label: `${shortLabel(e.type)}（減額前）`, from: cur - e.shown, to: cur, color: colorOf(e.type), tip: `${shortLabel(e.type)} ${dt(e)}：減額の前に控除（控除後相殺）。請求権は ${yen(e.amount)} 減る` }); cur -= e.shown; }
+  if (st.p && st.s2 !== cur) { rows.push({ label: '素因減額', from: st.s2, to: cur, color: COLOR.predisposition }); cur = st.s2; }
+  if (st.s3 !== cur) { rows.push({ label: '過失相殺', from: Math.min(st.s3, cur), to: Math.max(st.s3, cur), color: COLOR.negligence }); cur = st.s3; }
+  rows.push({ label: '減額後', from: 0, to: cur, color: COLOR.remain, kind: 'total' });
+  for (const e of [...st.before, ...st.others]) {
+    rows.push({ label: `${shortLabel(e.type)} ${dt(e)}`, from: cur - e.amount, to: cur, color: colorOf(e.type) });
     cur -= e.amount;
   }
   rows.push({ label: '残元本', from: 0, to: cur, color: COLOR.remain, kind: 'total' });
-  const max = r.damageTotal || 1;
+  const max = st.D || 1;
   const sx = (v) => LABEL + (v / max) * (W - LABEL - RIGHT);
   const h = rows.length * ROW + 10;
   let body = '';
   rows.forEach((row, i) => {
     const y = 5 + i * ROW;
     body += text(LABEL - 6, y + 17, row.label, row.kind ? 'lb strong' : 'lb', 'end');
-    body += rect(sx(row.from), y + 4, sx(row.to) - sx(row.from), ROW - 8, row.color, `${row.label}：${yen(row.to - row.from)}`);
+    body += rect(sx(row.from), y + 4, sx(row.to) - sx(row.from), ROW - 8, row.color, row.tip || `${row.label}：${yen(row.to - row.from)}`);
     body += text(W - 4, y + 17, (row.kind ? '' : '−') + man(row.to - row.from), 'num', 'end');
     if (i < rows.length - 1 && !row.kind) body += `<line x1="${sx(row.from).toFixed(1)}" x2="${sx(row.from).toFixed(1)}" y1="${y + ROW - 4}" y2="${y + ROW + 4}" class="guide"/>`;
   });
-  const types = [...new Set(list.map(([, e]) => e.type))];
-  return frame(h, body, '損害額から残元本までの流れ') + legend([[COLOR.remain, '損害額・残元本'], ...(r.afterPredisposition !== r.damageTotal ? [[COLOR.predisposition, '素因減額']] : []), [COLOR.negligence, '過失相殺'], ...types.map((t) => [colorOf(t), categoryLabel(t)])]);
+  const types = [...new Set([...st.after, ...st.before, ...st.others].map((e) => e.type))];
+  return frame(h, body, '損害額から残元本までの流れ') + legend([[COLOR.remain, '損害額・残元本'], ...(st.p ? [[COLOR.predisposition, '素因減額']] : []), [COLOR.negligence, '過失相殺'], ...types.map((t) => [colorOf(t), categoryLabel(t)])]);
+}
+
+// 計算式（1 行）：選んでいる案の控除の順序を式で示す
+export function formulaText(r, input) {
+  const st = deductionSteps(r, input);
+  const f = (v) => Math.round(v).toLocaleString('ja-JP');
+  const k = (x) => String(+(1 - x).toFixed(4));
+  let expr = f(st.D);
+  if (st.after.length) expr = `(${expr} − ${st.after.map((e) => f(e.shown)).join(' − ')})`;
+  if (st.p) expr += ` × ${k(st.p)}`;
+  if (st.n) expr += ` × ${k(st.n)}`;
+  const minus = [...st.before, ...st.others];
+  if (minus.length && (st.p || st.n)) expr = `(${expr})`;
+  for (const e of minus) expr += ` − ${f(e.amount)}`;
+  const value = (st.D - st.after.reduce((s, e) => s + e.shown, 0)) * (1 - st.p) * (1 - st.n) - minus.reduce((s, e) => s + e.amount, 0);
+  const exact = Math.abs(value - st.principal) < 1;
+  return { text: `${expr} ${exact ? '=' : '≒'} ${f(st.principal)}円`, exact, steps: st };
+}
+
+// 案ごとの並列表示（控除の順序が問題になる論点 U2・U9 で使う）
+//   results: [{ option, label, r, selected }]
+export function orderFlow(results, input) {
+  const colW = 300, gap = 20, boxH = 46, vgap = 16;
+  const cols = results.map((x) => {
+    const st = deductionSteps(x.r, input);
+    const steps = [{ kind: 'base', title: '損害額', value: st.D }];
+    let cur = st.D;
+    for (const e of st.after) { cur -= e.shown; steps.push({ kind: 'benefit', title: `${shortLabel(e.type)}を引く −${man(e.shown)}`, value: cur }); }
+    if (st.p) steps.push({ kind: 'base', title: `素因減額 ×${+(1 - st.p).toFixed(4)}`, value: st.s2 });
+    if (st.n) steps.push({ kind: 'base', title: `過失相殺 ×${+(1 - st.n).toFixed(4)}`, value: st.s3 });
+    cur = st.s3;
+    for (const e of st.before) { cur -= e.amount; steps.push({ kind: 'benefit', title: `${shortLabel(e.type)}を引く −${man(e.amount)}`, value: cur }); }
+    const oth = st.others.reduce((s, e) => s + e.amount, 0);
+    if (oth) steps.push({ kind: 'base', title: `${[...new Set(st.others.map((e) => shortLabel(e.type)))].join('・')}（元本へ） −${man(oth)}`, value: st.principal });
+    steps.push({ kind: 'result', title: '残元本', value: st.principal });
+    return { ...x, steps };
+  });
+  const n = Math.max(...cols.map((c) => c.steps.length));
+  const W2 = cols.length * colW + (cols.length - 1) * gap;
+  const H = 40 + n * (boxH + vgap) + 10;
+  const fill = { base: '#eef2f6', benefit: '#e3f1ea', result: '#fbeee6' };
+  const stroke = { base: '#9fb3c8', benefit: '#2f8f5b', result: '#d85a30' };
+  let body = '';
+  cols.forEach((c, i) => {
+    const x = i * (colW + gap);
+    body += `<rect x="${x}" y="0" width="${colW}" height="30" rx="4" fill="${c.selected ? '#fff3d6' : '#eef2f6'}" stroke="${c.selected ? '#f0b93a' : '#9fb3c8'}"/>`;
+    body += text(x + colW / 2, 20, `案${c.option}：${c.label}${c.selected ? '（選択中）' : ''}`, 'lb strong', 'middle');
+    c.steps.forEach((s, j) => {
+      const y = 40 + j * (boxH + vgap);
+      body += `<rect x="${x}" y="${y}" width="${colW}" height="${boxH}" rx="4" fill="${fill[s.kind]}" stroke="${stroke[s.kind]}"/>`;
+      body += text(x + 10, y + 19, s.title, 'lb');
+      body += text(x + colW - 10, y + 37, `残 ${yen(s.value)}`, 'num', 'end');
+      if (j < c.steps.length - 1) body += `<line x1="${x + colW / 2}" x2="${x + colW / 2}" y1="${y + boxH}" y2="${y + boxH + vgap}" class="guide"/>`;
+    });
+  });
+  return `<svg class="chart flow" viewBox="0 0 ${W2} ${H}" role="img" aria-label="控除の順序の比較" xmlns="http://www.w3.org/2000/svg"><title>控除の順序の比較</title>${body}</svg>`;
 }
 
 // 2 費目別の積み上げ：費目ごとに、何で埋まり、いくら残るか

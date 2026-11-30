@@ -65,6 +65,10 @@ details.others { margin-top: 8px; }
 .summary b.big { font-size: 20px; color: var(--navy); }
 .shubun { background: #eef5fb; border-left: 4px solid var(--navy); padding: 8px 12px; margin: 12px 0 4px; }
 .shubun span { display: block; font-size: 12px; color: var(--sub); }
+.formula { margin: 6px 0; font-size: 13px; }
+.formula > span:first-child { display: block; font-size: 12px; color: var(--sub); }
+.formula code { font-family: inherit; font-variant-numeric: tabular-nums; background: var(--bg); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+svg.chart.flow { min-width: 560px; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
 figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; }
 figcaption { font-size: 13px; color: var(--sub); margin-bottom: 4px; }

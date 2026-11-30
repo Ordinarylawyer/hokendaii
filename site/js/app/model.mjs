@@ -194,7 +194,7 @@ function compareOptions(state, input, rel) {
     const issue = DATA.issues.find((u) => u.id === id);
     const results = Object.keys(issue.options).map((k) => {
       const r = compute(input, toOptions(state, { [id]: k }));
-      return { option: k, label: issue.options[k], principal: r.principal, interest: (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest, interestPaid: r.interestPaid, total: r.principal + r.attorney + (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest };
+      return { option: k, label: issue.options[k], r, principal: r.principal, interest: (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest, interestPaid: r.interestPaid, total: r.principal + r.attorney + (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest };
     });
     rows.push({ id, title: issue.title, pending: issue.pending, selected: state.options[id], results });
   }
