@@ -4,7 +4,7 @@ import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds } from './model.mjs';
 import { EXAMPLES } from './examples.mjs';
-import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch } from './charts.mjs';
+import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
 
 const REPO = 'https://github.com/Ordinarylawyer/hokendaii';
 let state = emptyState();
@@ -255,11 +255,12 @@ function renderResult() {
     ${input.endDate ? `<div><span>${esc(wareki(input.endDate))}までの未払遅延損害金</span><b>${yen(unpaid)}</b></div>` : ''}
   </div>
   <p class="shubun"><span>被害者の請求額（主文の形）</span>${esc(shubun)}${shubunNote ? `<span>${esc(shubunNote)}</span>` : ''}</p>
+  ${(() => { const fm = formulaText(r, input); return `<p class="formula"><span>残元本の計算（${fm.steps.after.length ? '給付の一部を減額の前に控除' : '減額してから控除'}）</span><code>${esc(fm.text)}</code>${fm.exact ? '' : '<span class="sm">端数処理・費目拘束の頭打ち・遅延損害金への充当のため、式の値と一致しないことがあります（残元本は計算エンジンの値）。</span>'}</p>`; })()}
   <p class="hint">利率 ${pct(input.rate)}・日数の数え方「${esc(DAYCOUNT[v.opt.dayCount])}」。社会保険給付は元本との間で調整し、不法行為の時に填補されたものとして扱います（最判平成22年9月13日・最大判平成27年3月4日）。</p>
 
   <h3>図</h3>
   <div class="charts">
-    <figure><figcaption>1 損害額から残元本まで（既払金・給付が元本をいくら減らしたか）</figcaption>${waterfall(v)}</figure>
+    <figure><figcaption>1 損害額から残元本まで（控除の順序どおり。「減額前」は過失相殺・素因減額の前に控除する給付）</figcaption>${waterfall(v)}</figure>
     <figure><figcaption>2 費目ごとの埋まり方（費目拘束）</figcaption>${byGroup(v)}</figure>
     ${(() => { const c = subrogationChart(v); return c ? `<figure><figcaption>3 求償（代位）の内訳</figcaption>${c}</figure>` : ''; })()}
     ${(() => { const c = capChart(v); return c ? `<figure><figcaption>4 自賠責の枠・支払原資の配分</figcaption>${c}</figure>` : ''; })()}
@@ -394,7 +395,9 @@ function compareTable(v) {
   return `<h3>未解決の論点の案ごとの結果</h3><div class="scroll"><table class="list"><thead><tr><th>論点</th><th>案</th><th>残元本</th><th>遅延損害金</th><th>請求額（弁護士費用を含む）</th></tr></thead><tbody>
   ${v.compare.map((c) => c.results.map((x, i) => `<tr class="${x.option === c.selected ? 'sel' : ''}">${i === 0 ? `<td rowspan="${c.results.length}">${esc(c.id)} ${esc(c.title)}${c.pending ? ' <em class="badge">判決待ち</em>' : ''}</td>` : ''}
     <td>案${esc(x.option)}：${esc(x.label)}${x.option === c.selected ? '（選択中）' : ''}</td><td class="num">${yen(x.principal)}</td><td class="num">${yen(x.interest)}</td><td class="num">${yen(x.total)}</td></tr>`).join('')).join('')}
-  </tbody></table></div><p class="hint">ほかの論点は選んだ案のまま、その論点だけを切り替えた結果です。遅延損害金は、基準日を入れたときは基準日までの未払分、入れないときは充当しきれなかった額と確定遅延損害金です。</p>`;
+  </tbody></table></div>
+  ${v.compare.filter((c) => ['U2', 'U9'].includes(c.id)).map((c) => `<figure><figcaption>${esc(c.id)} ${esc(c.title)}：控除の順序の比較</figcaption>${orderFlow(c.results.map((x) => ({ option: x.option, label: x.label, r: x.r, selected: x.option === c.selected })), v.input)}</figure>`).join('')}
+  <p class="hint">ほかの論点は選んだ案のまま、その論点だけを切り替えた結果です。遅延損害金は、基準日を入れたときは基準日までの未払分、入れないときは充当しきれなかった額と確定遅延損害金です。</p>`;
 }
 
 function issueList(v) {
