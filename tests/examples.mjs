@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
-import { run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
+import { shubunText, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
 // 架空の設例の期待値（手計算で確かめた値）
 const FICTIONAL = { afterNegligence: 12120000, interestPaid: 357497, principal: 5297497, unpaidInterest: 185484, attorney: 529749 };
@@ -112,6 +112,21 @@ t('素因減額と過失相殺がある事例で、控除の順序の案を切�
   assert.equal(run(s).r.jinsho.subrogationRange, 420000);                       // 基準が素因減額前の 700万になる
   const k = run(ex('pre-kaigo')).r.subrogation;
   assert.deepEqual(k.map((x) => x.discarded), [810000, 1080000]);              // 案Aでは費目拘束で頭打ち
+});
+t('主文の形：遅延損害金が付く額が請求額と同じなら「同額に対する」', () => {
+  const sh = (id, f) => { const s = stateFromExample(EXAMPLES.find((e) => e.id === id)); if (f) f(s); return shubunText(run(s)).text; };
+  // 事故日から元本の全額に遅延損害金（起算日が 1 つ）
+  assert.equal(sh('common-himoku'), '1,500,000円及び同額に対する令和6年10月1日から支払済みまで年3パーセントの割合による金員');
+  // 弁護士費用があっても、元本と同じく事故日からなら 1 つにまとまる
+  assert.equal(sh('common-himoku', (s) => { s.options.attorneyMode = 'rate'; s.options.attorneyPercent = '10'; }), '1,650,000円及び同額に対する令和6年10月1日から支払済みまで年3パーセントの割合による金員');
+  // 法定充当の後：元本は支払日の翌日から、弁護士費用は事故日から
+  assert.match(sh('common-death'), /^13,177,480円及びうち11,979,528円に対する令和6年12月21日から、うち1,197,952円に対する令和6年5月20日から各/);
+  // 法定充当の後：元本は支払日の翌日から、弁護士費用は事故日から（内金ごとに起算日が異なる）
+  assert.match(sh('pre-pension'), /^11,566,140円及びうち10,514,673円に対する令和6年10月1日から、うち1,051,467円に対する令和5年6月1日から各支払済みまで/);
+  // 基準日までの遅延損害金を含む：遅延損害金が付く額は請求額と異なる
+  assert.match(sh('R04-03-24'), /^1,563,978円及びうち1,407,804円に対する平成30年5月31日から、うち140,000円に対する平成29年4月25日から各/);
+  // 弁護士費用なし・法定充当なし
+  assert.equal(sh('common-kenpo'), '722,000円及び同額に対する令和6年11月15日から支払済みまで年3パーセントの割合による金員');
 });
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,6 +1,8 @@
 // 画面の入力（state）と計算エンジンの橋渡し。DOM を使わないので、テストからも読める。
 import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTIONS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
+import { yen } from './charts.mjs';
+import { pct, wareki, nextDay } from './format.mjs';
 
 export const VERSION = 1;
 
@@ -251,4 +253,40 @@ export function stateFromExample(ex) {
   s.damages = JSON.parse(JSON.stringify(e.damages));
   s.payments = JSON.parse(JSON.stringify(e.payments));
   return normalize(s);
+}
+
+// 主文の形の記載
+//   遅延損害金が付く額が請求額と同じで起算日が 1 つなら「X円及び同額に対する…」
+//   遅延損害金が付く額が請求額と異なるとき、内金ごとに起算日が異なるときは「X円及びうちY円に対する…」
+export function shubunText(view) {
+  const { r, input, opt } = view;
+  const unpaid = r.unpaidInterest ?? r.interestArrears;
+  const excludesStart = (from) => from !== input.accidentDate && !['days_incl', 'years_plus_days_incl'].includes(opt.dayCount);
+  const segFrom = r.interestStart;
+  const start = segFrom === input.accidentDate ? segFrom : (excludesStart(segFrom) ? nextDay(segFrom) : segFrom);
+  // 基準日を入れたときは、基準日までの遅延損害金を加え、翌日以後の遅延損害金を付ける
+  const lump = r.principal + r.attorney + (input.endDate ? unpaid : r.interestArrears) + r.fixedInterest;
+  const parts = [];
+  if (input.endDate) {
+    // 基準日までの遅延損害金は元本の分だけ。弁護士費用は事故日から（最判昭和58年9月6日）
+    if (r.principal) parts.push({ amount: r.principal, from: nextDay(input.endDate) });
+    if (r.attorney) parts.push({ amount: r.attorney, from: input.accidentDate });
+  } else if (start === input.accidentDate) {
+    if (r.principal + r.attorney) parts.push({ amount: r.principal + r.attorney, from: input.accidentDate });
+  } else {
+    if (r.principal) parts.push({ amount: r.principal, from: start });
+    if (r.attorney) parts.push({ amount: r.attorney, from: input.accidentDate });
+  }
+  const rateText = `年${pct(input.rate).replace('%', '')}パーセント`;
+  let text;
+  if (lump <= 0) text = '請求できる額はありません。';
+  else if (!parts.length) text = yen(lump);
+  else if (parts.length === 1 && parts[0].amount === lump) text = `${yen(lump)}及び同額に対する${wareki(parts[0].from)}から支払済みまで${rateText}の割合による金員`;
+  else text = `${yen(lump)}及び${parts.map((x) => `うち${yen(x.amount)}に対する${wareki(x.from)}`).join('から、')}から${parts.length > 1 ? '各' : ''}支払済みまで${rateText}の割合による金員`;
+  const note = [
+    input.endDate ? `元本に対する${wareki(input.endDate)}までの遅延損害金 ${yen(unpaid)} を含む。` : '',
+    r.interestArrears && !input.endDate ? `充当しきれなかった遅延損害金 ${yen(r.interestArrears)} を含む。` : '',
+    r.fixedInterest ? `元本充当額の確定遅延損害金 ${yen(r.fixedInterest)} を含む。` : '',
+  ].join('');
+  return { text, note };
 }
