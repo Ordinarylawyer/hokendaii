@@ -100,7 +100,8 @@ details summary { cursor: pointer; color: var(--navy2); font-size: 14px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
 .tabs button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--navy); border-radius: 16px; padding: 4px 12px; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
-.tabnav { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.jump { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin: 6px 0 10px; }
+section.card[id] { scroll-margin-top: 8px; }
 .layout.wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 @media (max-width: 960px) { .layout.wide { grid-template-columns: minmax(0, 1fr); } }
 .btn.small { font-size: 13px; padding: 3px 10px; margin-top: 4px; }

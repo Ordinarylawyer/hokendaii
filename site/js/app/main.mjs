@@ -2,9 +2,10 @@
 // 入力はこのページの変数の中だけで扱う。通信・ブラウザへの保存はしない。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
-import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES } from './model.mjs';
+import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, damagesOf } from './model.mjs';
 import { computeDetail, visitDays, MAX, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS } from './detail.mjs';
-import { buildWrites, SIDES } from './kyotsu.mjs';
+import { buildWrites, SIDES, checkTemplate } from './kyotsu.mjs';
+import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
 import { fillWorkbook } from './xlsx.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
@@ -61,12 +62,9 @@ const DAYCOUNT = {
 };
 
 // ---------- 入力欄（画面を分ける） ----------
-const TABS = [
-  ['basic', '基本'], ['case', '事案の概要'], ['bills', '治療費等'], ['damages', '損害'],
-  ['payments', '既払金・保険'], ['method', '論点・計算方法'], ['kyotsu', '共通書式'],
-];
-const WIDE_TABS = new Set(['case', 'bills', 'damages']);
-let tab = 'basic';
+// 画面は 2 つ：計算（これまでの画面）と、共通書式（裁判所公表）に沿った詳しい入力・書き出し
+const SCREENS = [['main', '計算'], ['kyotsu', '共通書式に沿った入力・書き出し']];
+let screen = 'main';
 
 const getPath = (path) => path.split('.').reduce((o, k) => (o === null || o === undefined ? o : o[k]), state);
 const inp = (path, attrs = '') => `<input data-path="${path}" value="${esc(getPath(path) ?? '')}"${attrs}>`;
@@ -99,19 +97,12 @@ function rowsTable(list, cols, { max, add }) {
 
 function renderForm() {
   lastRelevant = [...relevantIssueIds(state)].sort().join(',');
-  document.querySelector('.layout').classList.toggle('wide', WIDE_TABS.has(tab));
-  const body = {
-    basic: () => secExample() + secBasic(),
-    case: secCase,
-    bills: secBills,
-    damages: secDamages,
-    payments: () => secPayments() + secJinsho() + secRecovery(),
-    method: () => secIssues() + secMethod(),
-    kyotsu: secKyotsu,
-  }[tab]();
-  $('#form').innerHTML = `<nav class="tabs" role="tablist" aria-label="入力の画面">${TABS.map(([k, l]) => `<button type="button" role="tab" data-act="tab" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}</button>`).join('')}</nav>
-  ${body}
-  <div class="tabnav">${(() => { const i = TABS.findIndex(([k]) => k === tab); return `${i > 0 ? `<button type="button" class="btn light2" data-act="tab" data-tab="${TABS[i - 1][0]}">← ${esc(TABS[i - 1][1])}</button>` : '<span></span>'}${i < TABS.length - 1 ? `<button type="button" class="btn light2" data-act="tab" data-tab="${TABS[i + 1][0]}">${esc(TABS[i + 1][1])} →</button>` : ''}`; })()}</div>`;
+  document.querySelector('.layout').classList.toggle('wide', screen === 'kyotsu');
+  const nav = `<nav class="tabs" role="tablist" aria-label="画面">${SCREENS.map(([k, l]) => `<button type="button" role="tab" data-act="screen" data-screen="${k}" aria-selected="${k === screen}">${esc(l)}</button>`).join('')}</nav>`;
+  const body = screen === 'main'
+    ? secExample() + secBasic() + secDamages() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery()
+    : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secKyotsu();
+  $('#form').innerHTML = nav + body;
   updateCalc();
 }
 
@@ -121,7 +112,7 @@ function secExample() {
     <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
     <label>見出し（メモ。名前等を消した JSON では消えます）<input data-path="meta.title" value="${esc(state.meta.title)}"></label>
     <label>メモ<textarea data-path="meta.memo" rows="2">${esc(state.meta.memo)}</textarea></label>
-    <p class="hint">入力は上の画面ごとに分けています。損害を共通書式（裁判所公表）の項目どおりに入れるときは「事案の概要」「治療費等」「損害」の画面を使い、「共通書式」の画面で Excel に書き出せます。</p>
+    <p class="hint">損害を共通書式（裁判所公表）の項目どおりに入れるとき、共通書式の Excel に書き出すときは、上の「共通書式に沿った入力・書き出し」の画面を使います。</p>
   </section>`;
 }
 
@@ -144,7 +135,7 @@ function secBasic() {
 function secCase() {
   const k = state.case;
   const hosp = [...new Set([...k.treatments.map((t) => t.name), ...state.detail.bills.map((x) => x.hospital)].filter(Boolean))];
-  return `<section class="card">
+  return `<section class="card" id="k-case">
     <h2>事件・当事者</h2>
     <div class="grid2">
       <label>事件番号<input data-path="case.caseNo" value="${esc(k.caseNo)}" placeholder="令和●年(ワ)第●●●●号"></label>
@@ -156,7 +147,7 @@ function secCase() {
   <section class="card">
     <h2>事故の発生</h2>
     <div class="grid2">
-      <label>日時（事故日は「基本」の画面）<input type="time" data-path="case.time" value="${esc(k.time)}"></label>
+      <label>日時（事故日は「計算」の画面）<input type="time" data-path="case.time" value="${esc(k.time)}"></label>
       <label>証拠<input data-path="case.evidence" value="${esc(k.evidence)}" placeholder="甲1"></label>
     </div>
     <label>場所<input data-path="case.place" value="${esc(k.place)}"></label>
@@ -200,18 +191,18 @@ function secCase() {
     ], { max: MAX.sequelae, add: '後遺障害を足す' })}
     <label>後遺障害についての原告側の主張<input data-path="case.sequelaeClaim" value="${esc(k.sequelaeClaim)}"></label>
     <label>その他<textarea data-path="case.other" rows="2">${esc(k.other)}</textarea></label>
-    <p class="hint">共通書式の「事案の概要」の項目です。「共通書式」の画面で書き出すときに使います（計算には、生年月日と症状固定日だけを使います）。</p>
+    <p class="hint">共通書式の「事案の概要」の項目です。書き出すときに使います（計算には、生年月日と症状固定日だけを使います）。</p>
   </section>`;
 }
 
-const detailToggle = () => `<label class="check"><input type="checkbox" data-path="detail.enabled" data-rerender="1"${state.detail.enabled ? ' checked' : ''}> 共通書式に沿って詳しく入れる（治療費等の明細・入院雑費・休業損害・逸失利益を計算する）</label>`;
+// 損害額をどこから取るか（費目ごとの金額 ／ 共通書式に沿った入力）
+const sourceSelect = () => `<label>損害額の入れ方<select data-path="detail.enabled" data-bool="1" data-rerender="1">${opt('false', '費目ごとの金額を入れる', String(!!state.detail.enabled))}${opt('true', '共通書式に沿った入力から計算する（「共通書式に沿った入力・書き出し」の画面）', String(!!state.detail.enabled))}</select></label>`;
 
 function secBills() {
   const d = state.detail;
-  if (!d.enabled) return `<section class="card"><h2>治療費等</h2>${detailToggle()}<p class="hint">今は「損害」の画面で費目ごとの金額だけを入れる形です。治療費の明細（医療機関・月ごと）や通院交通費を入れるときは、上の欄を選んでください。</p></section>`;
   const hosp = [...new Set([...state.case.treatments.map((t) => t.name), ...d.bills.map((x) => x.hospital)].filter(Boolean))];
   return `<datalist id="hosp-list">${hosp.map((h) => `<option value="${esc(h)}">`).join('')}</datalist>
-  <section class="card">
+  <section class="card" id="k-bills">
     <h2>治療費・文書料（医療機関・月ごと）</h2>
     ${rowsTable('detail.bills', [
       { key: 'hospital', label: '医療機関', list: 'hosp-list' }, { key: 'ym', label: '年月', type: 'month' },
@@ -237,10 +228,19 @@ const itemRows = (list, add, labelCol) => rowsTable(list, [
 
 function secDamages() {
   const d = state.detail;
-  if (!d.enabled) {
+  if (d.enabled) {
+    const list = damagesOf(state);
     return `<section class="card">
     <h2>損害（費目ごと・裁判基準）</h2>
-    ${detailToggle()}
+    ${sourceSelect()}
+    ${list.length ? `<table class="list"><thead><tr><th>費目</th><th>内訳</th><th>金額</th></tr></thead><tbody>${list.map((x) => `<tr><td>${esc(GROUPS[x.group])}</td><td>${esc(x.label)}</td><td class="num">${yen(Number(x.amount))}</td></tr>`).join('')}<tr class="total"><th colspan="2">合計</th><td class="num">${yen(list.reduce((t, x) => t + Number(x.amount), 0))}</td></tr></tbody></table>` : '<p class="hint">まだ入力がありません。</p>'}
+    <p><button type="button" class="btn" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>
+    <p class="hint">「共通書式に沿った入力・書き出し」の画面で入れた治療費等・損害項目から計算しています（入院雑費・通院交通費・休業損害・逸失利益は共通書式と同じ式）。弁護士費用は下の「計算方法」で計算します。物損は扱いません。</p>
+  </section>`;
+  }
+  return `<section class="card">
+    <h2>損害（費目ごと・裁判基準）</h2>
+    ${sourceSelect()}
     <table class="rows simple"><thead><tr><th>費目</th><th>内訳のメモ</th><th>金額（円）</th><th></th></tr></thead><tbody>
     ${state.damages.map((x, i) => `<tr>
       <td><select data-path="damages.${i}.group" aria-label="費目">${Object.entries(GROUPS).map(([k, v]) => opt(k, v, x.group)).join('')}</select></td>
@@ -249,24 +249,23 @@ function secDamages() {
       <td><button class="x" data-act="delDamage" data-i="${i}" aria-label="この行を消す">×</button></td></tr>`).join('')}
     </tbody></table>
     <button class="btn" data-act="addDamage">＋ 費目を足す</button>
-    <p class="hint">弁護士費用は「論点・計算方法」の画面で計算します（ここには入れません）。物損は扱いません。</p>
+    <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は扱いません。</p>
   </section>`;
-  }
+}
+
+function secDetailDamages() {
+  const d = state.detail;
   const one = (key, label, extra = '') => `<tr><th>${esc(label)}</th><td class="n">${extra}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
   const dailyRow = (key, label) => `<tr><th>${esc(label)}</th><td class="n"><span class="inl">${numIn(`detail.${key}.daily`, `${label}の日額`, ' placeholder="日額"')}×${numIn(`detail.${key}.days`, `${label}の日数`, ' placeholder="入院日数"')}</span>${calc(key)}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等" placeholder="空欄なら「日額×日数」"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
-  return `<section class="card">
-    <h2>損害（共通書式の項目）</h2>
-    ${detailToggle()}
-    <p class="hint">損害額の合計 ${calc('detail.total')}。弁護士費用は「論点・計算方法」の画面で計算します。物損は扱いません。</p>
-  </section>
-  <section class="card">
+  return `<section class="card" id="k-active">
     <h2>積極損害</h2>
+    <p class="hint">損害額の合計 ${calc('detail.total')}（弁護士費用は「計算」の画面で計算します。物損は扱いません）。</p>
     <div class="scroll"><table class="rows grid fixed"><thead><tr><th>項目</th><th>金額</th><th>理由等</th><th>証拠</th></tr></thead><tbody>
-      <tr><th>治療費・文書料</th><td class="n">${calc('item.bills')}</td><td colspan="2" class="sm">「治療費等」の画面の合計</td></tr>
+      <tr><th>治療費・文書料</th><td class="n">${calc('item.bills')}</td><td colspan="2" class="sm">上の「治療費・文書料」の合計</td></tr>
       ${one('brace', '装具・器具等購入費', numIn('detail.brace.amount', '装具・器具等購入費'))}
       ${dailyRow('hospMisc', '入院雑費')}
       ${dailyRow('hospCare', '入院付添費')}
-      <tr><th>通院交通費</th><td class="n">${calc('item.transport')}</td><td colspan="2" class="sm">「治療費等」の画面の合計</td></tr>
+      <tr><th>通院交通費</th><td class="n">${calc('item.transport')}</td><td colspan="2" class="sm">上の「治療費・文書料」の合計</td></tr>
     </tbody></table></div>
     <p class="hint">ここまでが共通書式の「療養費」（労災の療養給付の充当の対象。U10 案B）です。対象にしない費用は「その他積極損害」に入れます（共通書式マニュアル）。</p>
     <h3 class="sub">その他の療養費</h3>${itemRows('detail.medicalOther', '行を足す')}
@@ -274,7 +273,7 @@ function secDamages() {
     <h3 class="sub">その他積極損害（葬儀費用など）</h3>${itemRows('detail.otherActive', '行を足す')}
     <p class="hint">項目名に「葬儀」「葬祭」を含む行は、葬儀費として扱います（労災の葬祭料等の充当の対象）。</p>
   </section>
-  <section class="card">
+  <section class="card" id="k-passive">
     <h2>休業損害</h2>
     <div class="scroll"><table class="rows grid"><thead><tr><th></th><th>始期</th><th>終期</th><th>日額（円）</th><th>日数の数え方</th><th>日数</th><th>割合（%）</th><th>金額</th></tr></thead><tbody>
     ${d.kyugyo.periods.map((p, i) => `<tr><th>期間${i + 1}</th><td class="n">${calc(`ky.${i}.start`)}</td><td>${inp(`detail.kyugyo.periods.${i}.end`, ' type="date" aria-label="終期"')}</td>
@@ -292,10 +291,10 @@ function secDamages() {
       <td class="n">${calc(`ip.${i}.coef`)}</td><td class="n">${calc(`ip.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="grid2"><label>理由等<input data-path="detail.ippitsu.reason" value="${esc(d.ippitsu.reason)}"></label><label>証拠<input data-path="detail.ippitsu.evidence" value="${esc(d.ippitsu.evidence)}"></label></div>
-    <p class="hint">期間1 の始期は症状固定時（死亡時）の年齢（「事案の概要」の生年月日と症状固定日から）、期間2・3 の始期は前の期間の終期です。ライプニッツ係数は症状固定時を基準に法定利率で計算し、小数第4位に丸めます（共通書式と同じ）。合計 ${calc('item.ippitsu')}</p>
+    <p class="hint">期間1 の始期は症状固定時（死亡時）の年齢（上の「受傷内容・治療経過」の生年月日と症状固定日から）、期間2・3 の始期は前の期間の終期です。ライプニッツ係数は症状固定時を基準に法定利率で計算し、小数第4位に丸めます（共通書式と同じ）。合計 ${calc('item.ippitsu')}</p>
     <h3 class="sub">その他消極損害</h3>${itemRows('detail.otherPassive', '行を足す')}
   </section>
-  <section class="card">
+  <section class="card" id="k-solatium">
     <h2>慰謝料</h2>
     ${itemRows('detail.solatium', '行を足す', { key: 'kind', label: '項目', type: 'select', options: SOLATIUM_KINDS })}
   </section>`;
@@ -390,16 +389,32 @@ function secRecovery() {
   </section>`;
 }
 
+function secKyotsuTop() {
+  const on = state.detail.enabled;
+  return `<section class="card">
+    <h2>共通書式に沿った入力・書き出し</h2>
+    <p class="hint">裁判所が公表している共通書式（交通事故訴訟の「事案の概要」「損害額一覧表」「治療費等集計表」）と同じ項目で入れ、共通書式の Excel に書き出します。事故日・過失割合・素因減額・既払金・論点の案は「計算」の画面で入れます。</p>
+    <nav class="jump"><a href="#k-case">事案の概要</a><a href="#k-bills">治療費等</a><a href="#k-active">積極損害</a><a href="#k-passive">休業損害・逸失利益</a><a href="#k-solatium">慰謝料</a><a href="#k-export">書き出し</a></nav>
+    ${on ? '<p class="msg ok">ここで入れた損害を計算に使っています。</p>' : '<div class="msg warn">ここで入れた損害は、まだ計算に使っていません（計算は「費目ごとの金額」によっています）。<p><button type="button" class="btn" data-act="useDetail">ここで入れた損害を計算に使う</button></p></div>'}
+  </section>`;
+}
+
 const KYOTSU_PAGE = 'https://www.courts.go.jp/saiban/syosiki/syosiki_minzi_sosyou_koutu/index.html';
-let template = null; // { name, buf } 読み込んだ共通書式（このページの変数の中だけ）
+let template = null;          // { name, buf, stored, savedAt } 使う共通書式
+let rememberTemplate = true;   // 読み込ませた空の共通書式を、このブラウザに覚えておくか
+let templateMsg = '';
+let storedTemplate = null;     // このブラウザに覚えている共通書式の名前・日付（{ name, savedAt }）
 
 function secKyotsu() {
   const ky = state.kyotsu;
-  return `<section class="card">
+  return `<section class="card" id="k-export">
     <h2>共通書式に書き出す</h2>
     <p class="hint">共通書式（東京地裁・大阪地裁などが公表している「訴状（損害賠償（交通事故による物損・人損））別紙一覧表（共通書式）」の Excel）に、入れた内容を書き込みます。このアプリは共通書式を同梱していません。裁判所ウェブサイトの<a href="${KYOTSU_PAGE}" target="_blank" rel="noopener noreferrer">「民事訴訟（交通事件）で使う書式」</a>からダウンロードした Excel（R8.5.14版で確かめています）を、ここで読み込ませてください。読み込んだファイルは、このブラウザの中だけで扱います。</p>
-    <label>共通書式（.xlsx）<input type="file" id="kyotsu-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-    <p class="hint" id="kyotsu-file-name">${template ? `読み込み済み：${esc(template.name)}` : 'まだ読み込んでいません。'}</p>
+    ${template ? `<p class="msg ok">${template.stored ? `このブラウザに覚えている共通書式を使います：${esc(template.name)}（${esc(template.savedAt)} に読み込み）` : `読み込んだ共通書式を使います：${esc(template.name)}（このページを開いている間だけ）`}</p>` : '<p class="hint">まだ共通書式を読み込んでいません。</p>'}
+    <label>${template ? '別の共通書式を読み込む' : '共通書式（.xlsx）を読み込む'}<input type="file" id="kyotsu-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+    ${templateStoreAvailable() ? `<label class="check"><input type="checkbox" id="kyotsu-remember"${rememberTemplate ? ' checked' : ''}> 読み込ませた共通書式をこのブラウザに覚えておき、次からは読み込ませなくても使う（入力欄が空の共通書式だけを覚えます。入力した事件の情報は保存しません）</label>` : ''}
+    ${storedTemplate ? `<p><button type="button" class="btn light2" data-act="forgetTemplate">このブラウザに覚えている共通書式（${esc(storedTemplate.name)}）を消す</button></p>` : ''}
+    ${templateMsg ? `<div class="msg warn">${esc(templateMsg)}</div>` : ''}
     <label>書き込む欄${sel('kyotsu.side', Object.entries(SIDES).map(([k, s]) => [k, s.label]), '書き込む欄', ' data-rerender="1"')}</label>
     <label class="check"><input type="checkbox" data-path="kyotsu.override" data-rerender="1"${ky.override ? ' checked' : ''}> 既払金・保険給付の充当額を、このアプリで選んだ見解で書き込む（共通書式の自動計算・固定された充当関係を上書きする）</label>
     <label class="check"><input type="checkbox" data-path="kyotsu.remarks"${ky.remarks ? ' checked' : ''}${ky.override ? '' : ' disabled'}> その旨と、充当の内訳（遅延損害金・元本）を${esc(SIDES[ky.side]?.reasonLabel || '理由等')}の欄に書く</label>
@@ -459,6 +474,24 @@ function updateKyotsuPreview(v) {
   <p class="hint">日付は Excel の日付の値（シリアル値）で書き込みます。共通書式の数式は、Excel で開いたときに計算し直されます。</p>`;
 }
 const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+
+// 共通書式を読み込ませたとき：シートを確かめ、入力欄が空なら（選んでいれば）このブラウザに覚える
+async function onTemplateFile(f) {
+  templateMsg = '';
+  try {
+    const buf = await f.arrayBuffer();
+    const c = await checkTemplate(window.JSZip, buf);
+    if (!c.ok) { templateMsg = c.message; renderForm(); return; }
+    template = { name: f.name, buf, stored: false };
+    if (rememberTemplate && templateStoreAvailable()) {
+      if (c.blank) { await saveTemplate(f.name, buf); template = { ...template, stored: true, savedAt: todayIso() }; storedTemplate = { name: f.name, savedAt: todayIso() }; }
+      else templateMsg = `入力欄に値が入っている共通書式なので、このブラウザには覚えていません（${c.filled.slice(0, 3).join('、')}${c.filled.length > 3 ? ' など' : ''}）。このページを開いている間は、これに書き込みます。次から読み込ませなくて済むようにするには、裁判所ウェブサイトからダウンロードしたままの共通書式を読み込ませてください。`;
+    }
+  } catch (err) {
+    templateMsg = `読み込めませんでした：${err.message}`;
+  }
+  renderForm(); renderResult();
+}
 
 async function exportKyotsu() {
   const msg = $('#kyotsu-msg');
@@ -720,7 +753,7 @@ function onInput(e) {
   const el = e.target;
   const path = el.dataset.path;
   if (!path) return;
-  setPath(path, el.type === 'checkbox' ? el.checked : el.value);
+  setPath(path, el.type === 'checkbox' ? el.checked : el.dataset.bool ? el.value === 'true' : el.value);
   if (path.startsWith('options.U')) {
     const d = el.closest('details.issue');
     const cur = d && d.querySelector('.cur');
@@ -751,8 +784,10 @@ function onClick(e) {
   const btn = e.target.closest('[data-act]');
   if (!btn || btn.tagName === 'SELECT') return;
   const act = btn.dataset.act, i = +btn.dataset.i;
-  if (act === 'tab') { tab = btn.dataset.tab; renderForm(); renderResult(); $('#form').scrollIntoView({ block: 'start' }); return; }
+  if (act === 'screen') { screen = btn.dataset.screen; renderForm(); renderResult(); window.scrollTo(0, 0); return; }
+  if (act === 'useDetail') { state.detail.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'kyotsuExport') { exportKyotsu(); return; }
+  if (act === 'forgetTemplate') { forgetTemplate().catch(() => {}); storedTemplate = null; if (template?.stored) template = null; templateMsg = ''; renderForm(); return; }
   if (act === 'addRow' || act === 'delRow') {
     const list = getPath(btn.dataset.list);
     if (act === 'addRow') {
@@ -808,11 +843,14 @@ document.addEventListener('DOMContentLoaded', () => {
   form.addEventListener('change', (e) => { if (e.target.dataset.act) onChangeSelectAct(e); else onInput(e); });
   document.addEventListener('click', onClick);
   $('#loadfile').addEventListener('change', onLoadFile);
+  form.addEventListener('change', (e) => { if (e.target.id === 'kyotsu-remember') rememberTemplate = e.target.checked; });
+  // 前に覚えさせた共通書式があれば使う
+  loadTemplate().then((t) => { if (!t) return; storedTemplate = { name: t.name, savedAt: t.savedAt }; if (!template) template = { ...t, stored: true }; if (screen === 'kyotsu') renderForm(); }).catch(() => {});
   form.addEventListener('change', (e) => {
     if (e.target.id !== 'kyotsu-file') return;
     const f = e.target.files[0];
     if (!f) return;
-    f.arrayBuffer().then((buf) => { template = { name: f.name, buf }; renderForm(); renderResult(); });
+    onTemplateFile(f);
   });
   renderForm(); renderResult();
 });

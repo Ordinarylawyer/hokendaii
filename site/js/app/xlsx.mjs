@@ -107,16 +107,48 @@ export function dropCachedValues(xml) {
 
 // 共通書式などの .xlsx に書き込み、新しい .xlsx（Uint8Array）を返す
 //   cellsBySheet: { シート名: [{ cell, value }] }
+// シート名 → シートの XML のパス（ないシートは null）
+async function sheetPath(zip, name) {
+  const wb = await zip.file('xl/workbook.xml').async('string');
+  const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const sm = new RegExp(`<sheet name="${escXml(name)}"[^>]*r:id="([^"]+)"`).exec(wb);
+  if (!sm) return null;
+  const tm = new RegExp(`Id="${sm[1]}"[^>]*Target="([^"]+)"`).exec(rels) || new RegExp(`Target="([^"]+)"[^>]*Id="${sm[1]}"`).exec(rels);
+  return tm ? `xl/${tm[1].replace(/^\/?xl\//, '')}` : null;
+}
+
+// セルが空か（値がない、または数値の 0。数式のセルは空とみなさない）
+export function isBlankCell(xml, ref) {
+  const m = cellRe(ref).exec(xml);
+  if (!m) return true;
+  const c = m[0];
+  if (/<f[\s>/]/.test(c) || /<is>/.test(c)) return false;
+  const v = /<v>([^<]*)<\/v>/.exec(c);
+  if (!v) return true;
+  return !/\st="(s|str|inlineStr|b|e)"/.test(c) && Number(v[1]) === 0;
+}
+
+// 指定したセルが空でないものを返す（{ シート名: [セル] } → [「シート名!セル」]。シートがないときは「シート名」）
+export async function nonBlankCells(JSZip, data, cellsBySheet) {
+  const zip = await JSZip.loadAsync(data);
+  const out = [];
+  for (const [name, refs] of Object.entries(cellsBySheet)) {
+    const path = await sheetPath(zip, name);
+    if (!path) { out.push(name); continue; }
+    const xml = await zip.file(path).async('string');
+    for (const r of refs) if (!isBlankCell(xml, r)) out.push(`${name}!${r}`);
+  }
+  return out;
+}
+
 export async function fillWorkbook(JSZip, data, cellsBySheet) {
   const zip = await JSZip.loadAsync(data);
   const wb = await zip.file('xl/workbook.xml').async('string');
   const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
   const missing = [];
   for (const [name, writes] of Object.entries(cellsBySheet)) {
-    const sm = new RegExp(`<sheet name="${escXml(name)}"[^>]*r:id="([^"]+)"`).exec(wb);
-    if (!sm) { missing.push(name); continue; }
-    const tm = new RegExp(`Id="${sm[1]}"[^>]*Target="([^"]+)"`).exec(rels) || new RegExp(`Target="([^"]+)"[^>]*Id="${sm[1]}"`).exec(rels);
-    const path = `xl/${tm[1].replace(/^\/?xl\//, '')}`;
+    const path = await sheetPath(zip, name);
+    if (!path) { missing.push(name); continue; }
     const xml = await zip.file(path).async('string');
     zip.file(path, setCells(xml, writes));
   }
