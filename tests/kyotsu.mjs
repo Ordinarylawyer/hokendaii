@@ -7,7 +7,7 @@ import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
 import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
 import { buildWorkbook, setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
-import { run, stateFromExample, mergedOf } from '../site/js/app/model.mjs';
+import { run, stateFromExample, mergedOf, normalize } from '../site/js/app/model.mjs';
 import * as EX_DETAILS from '../site/js/app/examples-detail.mjs';
 import { JSZip } from './jszip.mjs';
 
@@ -141,6 +141,23 @@ await t('架空の設例の共通書式に沿った入力は、費目ごとの�
     const v = run(s); s.detail.enabled = false;
     assert.equal(run(s).r.principal, v.r.principal, id);
   }
+});
+
+await t('自家用車の通院交通費・後遺障害の「自賠責認定と同じ」', () => {
+  const s = ex();
+  const c = computeDetail(s.detail, s.case, { accidentDate: s.basic.accidentDate, rate: 0.03 });
+  const b = c.transportRows[1];
+  assert.equal(b.car, true); assert.equal(b.oneWayCost, 300); assert.equal(b.amount, 12000);  // 20km × 15円 × 2 × 20日
+  const x = computeDetail({ ...s.detail, transport: [{ hospital: 'Ａ病院', method: '自家用車', oneWay: '999', km: '12.5', perKm: '15', days: '3', evidence: '', note: '' }] }, s.case, { accidentDate: s.basic.accidentDate, rate: 0.03 });
+  assert.equal(x.transportRows[0].amount, 1125);                                                // 12.5 × 15 × 2 × 3（運賃の欄は使わない）
+  const w = buildWrites(s, run(s), { side: 'plaintiff', override: true, writeCase: true });
+  const B = cellsOf(w, '治療費等集計表'), C = cellsOf(w, '事案の概要');
+  assert.equal(B.E112, 300);
+  assert.ok(Object.entries(B).some(([k, v]) => /^[A-Z]+112$/.test(k) && /自家用車 片道20km × 15円\/km/.test(String(v))));
+  assert.equal(C.K72, '14級9号');                                                               // 「自賠責認定と同じ」なら自賠責の等級を書く
+  // 前の版の JSON（「自賠責認定と同じ」の文字）は、チェックに置き換える
+  const old = normalize({ ...s, case: { ...s.case, sequelae: [{ part: '頚部痛', jibai: '14級9号', claim: '自賠責認定と同じ' }] } });
+  assert.deepEqual(old.case.sequelae[0], { part: '頚部痛', jibai: '14級9号', same: true, claim: '' });
 });
 
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);

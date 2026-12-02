@@ -40,7 +40,7 @@ export function damageItems(state, view) {
   add('積極損害', '装具・器具等購入費', c.items.brace, d.brace.reason, d.brace.evidence, '装具・器具等購入費');
   add('積極損害', '入院雑費', c.items.hospMisc, d.hospMisc.reason || `${fmt(num(d.hospMisc.daily))}円 × ${c.hospMisc.days}日`, d.hospMisc.evidence, '入院雑費');
   add('積極損害', '入院付添費', c.items.hospCare, d.hospCare.reason || `${fmt(num(d.hospCare.daily))}円 × ${c.hospCare.days}日`, d.hospCare.evidence, '入院付添費');
-  add('積極損害', '通院交通費', c.items.transport, c.transportRows.filter((t) => t.amount).map((t) => `${t.hospital || ''} ${fmt(num(t.oneWay))}円 × 2 × ${t.daysUsed}日`).join('、'), [...new Set(d.transport.map((t) => t.evidence).filter(Boolean))].join('、'), '通院交通費');
+  add('積極損害', '通院交通費', c.items.transport, c.transportRows.filter((t) => t.amount).map((t) => `${t.hospital || ''} ${t.car ? `自家用車 ${t.km}km × ${t.perKm}円` : `${fmt(num(t.oneWay))}円`} × 2 × ${t.daysUsed}日`).join('、'), [...new Set(d.transport.map((t) => t.evidence).filter(Boolean))].join('、'), '通院交通費');
   for (const r of d.medicalOther) add('積極損害', r.label || 'その他の療養費', num(r.amount), r.reason, r.evidence, 'その他の療養費');
   for (const r of d.care) add('積極損害', r.label || '介護費', num(r.amount), r.reason, r.evidence, '介護費');
   for (const r of d.otherActive) add('積極損害', r.label || 'その他積極損害', num(r.amount), r.reason, r.evidence, 'その他積極損害');
@@ -157,7 +157,7 @@ export function buildListSheets(state, view, opts = {}) {
     r2.push([]);
     r2.push([T('通院交通費', 'sec', 7)]);
     r2.push(head('医療機関', '片道（円）', '日数', '計算', '金額（円）', '証拠', '備考'));
-    for (const t of c.transportRows) r2.push([T(t.hospital, 'text'), T(num(t.oneWay), 'num'), T(t.daysUsed, 'num'), T(`片道 × 2 × ${t.daysUsed}日${t.days === '' || t.days === undefined ? '（通院日数の合計）' : ''}`, 'text'), T(t.amount, 'num'), T(t.evidence, 'text'), T(t.note, 'text')]);
+    for (const t of c.transportRows) r2.push([T(t.hospital, 'text'), T(t.oneWayCost, 'num'), T(t.daysUsed, 'num'), T(`${t.car ? `自家用車：片道 ${t.km}km × ${t.perKm}円/km` : '公共交通機関：片道の運賃'} × 2 × ${t.daysUsed}日${t.days === '' || t.days === undefined ? '（通院日数の合計）' : ''}`, 'text'), T(t.amount, 'num'), T(t.evidence, 'text'), T(t.note, 'text')]);
     r2.push([T('合計', 'sec'), T('', 'sec'), T('', 'sec'), T('', 'sec'), T(c.items.transport, 'numb'), T('', 'sec'), T('', 'sec')]);
     sheets.push({ name: '治療費等の明細', cols: [22, 12, 10, 26, 14, 14, 22], rows: r2 });
   }

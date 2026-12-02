@@ -351,7 +351,7 @@ export const EXAMPLES = [
           { name: 'Ｂクリニック', kind: '通院', start: '2024-07-01', end: '2025-03-31' },
         ],
         fixedLabel: '症状固定日', fixedDate: '2025-03-31',
-        sequelae: [{ part: '右膝の疼痛', jibai: '14級9号', claim: '自賠責認定と同じ' }],
+        sequelae: [{ part: '右膝の疼痛', jibai: '14級9号', claim: '', same: true }],
       },
       detail: {
         enabled: true,
@@ -364,7 +364,7 @@ export const EXAMPLES = [
         ],
         transport: [
           { hospital: 'Ａ病院', oneWay: '400', days: '', evidence: '甲7', note: 'バス' },
-          { hospital: 'Ｂクリニック', oneWay: '300', days: '', evidence: '甲7', note: 'バス' },
+          { hospital: 'Ｂクリニック', method: '自家用車', oneWay: '', km: '20', perKm: '15', days: '', evidence: '甲7', note: '' },
         ],
         brace: { amount: '30000', reason: '膝装具', evidence: '甲8' },
         hospMisc: { daily: '1500', days: '', reason: '', evidence: '' },

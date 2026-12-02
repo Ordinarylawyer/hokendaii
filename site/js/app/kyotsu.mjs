@@ -85,7 +85,7 @@ export function buildWrites(state, view, opts) {
       const r = 72 + i;
       if (q.part) C(`E${r}`, q.part);
       if (q.jibai) C(`I${r}`, q.jibai);
-      if (q.claim) C(`K${r}`, q.claim);
+      if (q.same ? q.jibai : q.claim) C(`K${r}`, q.same ? q.jibai : q.claim);
     });
     if (k.sequelaeClaim) C('F78', k.sequelaeClaim);
     if (k.other) C('E79', k.other);
@@ -108,11 +108,13 @@ export function buildWrites(state, view, opts) {
     comp.transportRows.slice(0, MAX.transport).forEach((x, i) => {
       const r = 111 + i;
       if (x.hospital) B(`D${r}`, x.hospital);
-      if (num(x.oneWay) !== null) B(`E${r}`, num(x.oneWay));
+      const ow = x.car ? (x.oneWayCost || null) : num(x.oneWay);
+      if (ow !== null) B(`E${r}`, ow);
       if (x.days !== '' && x.days !== undefined) B(`G${r}`, num(x.days));
       if (!plaintiffSide) B(`${S.bill}${r}`, x.amount);
       if (x.evidence && S.billEvidence) B(`${S.billEvidence}${r}`, x.evidence);
-      if (x.note) B(`${S.billNote}${r}`, x.note);
+      const tn = [x.car ? `自家用車 片道${x.km}km × ${x.perKm}円/km` : '', x.note].filter(Boolean).join('。');
+      if (tn) B(`${S.billNote}${r}`, tn);
     });
 
     // ---- 損害額一覧表：損害項目 ----
