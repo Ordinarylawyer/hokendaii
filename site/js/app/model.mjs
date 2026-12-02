@@ -3,6 +3,7 @@ import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTI
 import { DATA } from '../data.mjs';
 import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
+import { emptyCase, emptyDetail, toDamages } from './detail.mjs';
 
 export const VERSION = 1;
 
@@ -22,7 +23,16 @@ export function emptyState() {
       U11: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
+    case: emptyCase(),
+    detail: emptyDetail(),
+    kyotsu: { side: 'plaintiff', override: true, remarks: true, writeCase: true },
   };
+}
+
+// 損害額：詳しい入力（共通書式に沿った入力）を使うときは、そこから費目ごとの額を作る
+export function damagesOf(state) {
+  if (!state.detail?.enabled) return state.damages;
+  return toDamages(state.detail, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
 }
 
 function pick(o, keys) { return Object.fromEntries(keys.map((k) => [k, o[k]])); }
@@ -71,7 +81,7 @@ export function validate(state) {
     const n = num(b[k]);
     if (b[k] !== '' && !(n >= 0 && n < 100)) errors.push(`${label}は 0 以上 100 未満の % で入れてください。`);
   }
-  const ds = state.damages.filter((d) => amount(d.amount) > 0);
+  const ds = damagesOf(state).filter((d) => amount(d.amount) > 0);
   if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
   state.payments.forEach((p, i) => {
     if (!amount(p.amount)) return;
@@ -102,7 +112,7 @@ export function toInput(state) {
     predisposition: percent(b.predispositionPercent),
     negligence: percent(b.negligencePercent),
     predispositionClause: !!b.predispositionClause,
-    damages: state.damages.filter((d) => amount(d.amount) > 0).map((d) => ({ item: d.label || GROUPS[d.group], group: d.group, amount: amount(d.amount) })),
+    damages: damagesOf(state).filter((d) => amount(d.amount) > 0).map((d) => ({ item: d.label || GROUPS[d.group], group: d.group, amount: amount(d.amount) })),
     payments: state.payments
       .map((p, i) => ({ date: p.date, type: p.type, amount: amount(p.amount), application: p.application || undefined, _index: i }))
       .filter((p) => p.amount > 0),
@@ -218,6 +228,21 @@ export function anonymize(state) {
   s.meta = { title: '', memo: '' };
   s.damages.forEach((d) => { d.label = ''; });
   s.payments.forEach((p) => { p.note = ''; });
+  // 事案の概要：名前・場所・事故の状況など、事件を特定できる文字を消す（日付・金額・等級は残す）
+  const k = s.case;
+  for (const f of ['caseNo', 'plaintiff', 'defendant', 'place', 'evidence', 'scene', 'manner', 'job', 'injury', 'sequelaeClaim', 'other']) k[f] = '';
+  k.vehicles.forEach((v) => { v.regNo = ''; v.driver = v.driver && /^(原告|被告)$/.test(v.driver) ? v.driver : ''; v.owner = v.owner && /^(原告|被告)$/.test(v.owner) ? v.owner : ''; });
+  k.liability.forEach((l) => { l.detail = ''; l.evidence = ''; l.subject = /^被告/.test(l.subject) ? '被告' : ''; });
+  k.sequelae.forEach((q) => { q.part = ''; });
+  // 医療機関は「医療機関1」のような記号に置き換える（治療費・交通費の行との対応は保つ）
+  const names = new Map();
+  const alias = (x) => { if (!x) return ''; if (!names.has(x)) names.set(x, `医療機関${names.size + 1}`); return names.get(x); };
+  k.treatments.forEach((t) => { t.name = alias(t.name); });
+  s.detail.bills.forEach((b) => { b.hospital = alias(b.hospital); b.evidence = ''; b.note = ''; });
+  s.detail.transport.forEach((t) => { t.hospital = alias(t.hospital); t.evidence = ''; t.note = ''; });
+  const clr = (x) => { if (x) { x.reason = ''; x.evidence = ''; } };
+  ['brace', 'hospMisc', 'hospCare', 'kyugyo', 'ippitsu'].forEach((f) => clr(s.detail[f]));
+  ['medicalOther', 'care', 'otherActive', 'otherPassive', 'solatium'].forEach((f) => s.detail[f].forEach(clr));
   return s;
 }
 
@@ -227,13 +252,48 @@ export function normalize(obj) {
   if (!obj || typeof obj !== 'object') throw new Error('JSON の形が正しくありません。');
   const s = { ...base, version: VERSION };
   for (const k of ['meta', 'basic', 'options', 'recovery']) s[k] = { ...base[k], ...pickKnown(obj[k], base[k]) };
+  s.case = deepNormalize(obj.case, base.case);
+  s.detail = deepNormalize(obj.detail, base.detail);
+  s.kyotsu = { ...base.kyotsu, ...pickKnown(obj.kyotsu, base.kyotsu) };
   s.damages = Array.isArray(obj.damages) ? obj.damages.map((d) => ({ group: GROUPS[d?.group] ? d.group : 'other', label: str(d?.label), amount: str(d?.amount) })) : base.damages;
   s.payments = Array.isArray(obj.payments) ? obj.payments.map((p) => ({
     date: str(p?.date), type: BENEFITS[p?.type] ? p.type : 'non_deductible', amount: str(p?.amount),
     application: ['', 'legal', 'principal_plus_interest', 'principal_waive'].includes(p?.application) ? p.application : '', note: str(p?.note),
+    niniKind: p?.niniKind === 'treatment' ? 'treatment' : 'other',
   })) : [];
   return s;
 }
+// 既定の形（base）に合わせて、知らない欄を捨て、型をそろえる。配列は要素の形を base の最初の要素か既定の要素に合わせる
+export const ROW_SHAPES = {
+  vehicles: { side: '', type: '', regNo: '', driver: '', owner: '' },
+  liability: { subject: '', basis: '', detail: '', evidence: '' },
+  treatments: { name: '', kind: '', start: '', end: '' },
+  sequelae: { part: '', jibai: '', claim: '' },
+  bills: { hospital: '', ym: '', inDays: '', outDays: '', amount: '', evidence: '', note: '' },
+  transport: { hospital: '', oneWay: '', days: '', evidence: '', note: '' },
+  medicalOther: { label: '', amount: '', reason: '', evidence: '' },
+  care: { label: '', amount: '', reason: '', evidence: '' },
+  otherActive: { label: '', amount: '', reason: '', evidence: '' },
+  otherPassive: { label: '', amount: '', reason: '', evidence: '' },
+  solatium: { kind: '', amount: '', reason: '', evidence: '' },
+  periods: null,
+};
+function deepNormalize(o, base) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return JSON.parse(JSON.stringify(base));
+  const r = {};
+  for (const [k, b] of Object.entries(base)) {
+    const v = o[k];
+    if (Array.isArray(b)) {
+      const shape = ROW_SHAPES[k] || b[0];
+      if (!Array.isArray(v)) { r[k] = JSON.parse(JSON.stringify(b)); continue; }
+      r[k] = k === 'periods' ? b.map((def, i) => deepNormalize(v[i], def)) : v.slice(0, 200).map((x) => deepNormalize(x, shape));
+    } else if (b && typeof b === 'object') r[k] = deepNormalize(v, b);
+    else if (typeof b === 'boolean') r[k] = !!v;
+    else r[k] = v === undefined || v === null ? b : String(v);
+  }
+  return r;
+}
+
 function pickKnown(o, base) {
   if (!o || typeof o !== 'object') return {};
   const r = {};
@@ -252,6 +312,8 @@ export function stateFromExample(ex) {
   s.meta.title = ex.title;
   s.damages = JSON.parse(JSON.stringify(e.damages));
   s.payments = JSON.parse(JSON.stringify(e.payments));
+  if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
+  if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };
   return normalize(s);
 }
 

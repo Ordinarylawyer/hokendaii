@@ -1,0 +1,104 @@
+// 共通書式に沿った入力（detail.mjs）・共通書式への書き出し（kyotsu.mjs・xlsx.mjs）のテスト
+// tests/local/kyotsu.xlsx（裁判所公表の共通書式。リポジトリには入れない）があれば、実物への書き込みも確かめる
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
+import { buildWrites } from '../site/js/app/kyotsu.mjs';
+import { setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
+import { EXAMPLES } from '../site/js/app/examples.mjs';
+import { run, stateFromExample } from '../site/js/app/model.mjs';
+import { JSZip } from './jszip.mjs';
+
+let pass = 0, fail = 0;
+const t = async (name, fn) => { try { await fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  NG  ', name); console.log(e.message); } };
+const ex = () => stateFromExample(EXAMPLES.find((e) => e.id === 'kyotsu-detail'));
+const cellsOf = (w, sheet) => Object.fromEntries(w.cells[sheet].map((x) => [x.cell, x.value]));
+
+await t('満年齢・ライプニッツ係数（共通書式と同じ式）', () => {
+  assert.equal(ageAt('1985-06-15', '2025-03-31'), 39);
+  assert.equal(ageAt('1985-06-15', '2025-06-14'), 40);          // DATEDIF(生年月日, 基準日 + 1) なので誕生日の前日に年をとる
+  assert.equal(leibniz(0.03, 39, 39, 44), 4.5797);
+  assert.equal(leibniz(0.03, 39, 44, 44), 0);
+});
+
+await t('入院雑費・通院交通費・休業損害・逸失利益の自動計算', () => {
+  const s = ex();
+  const c = computeDetail(s.detail, s.case, { accidentDate: s.basic.accidentDate, rate: 0.03 });
+  assert.equal(c.hospMisc.days, 16); assert.equal(c.items.hospMisc, 24000);
+  assert.deepEqual(c.transportRows.map((x) => [x.daysUsed, x.amount]), [[14, 11200], [20, 12000]]);
+  assert.deepEqual(c.kPeriods.slice(0, 2).map((p) => [p.start, p.days, p.amount]), [['2024-04-10', 113, 1356000], ['2024-08-01', 92, 552000]]);
+  assert.equal(c.fixedAge, 39);
+  assert.equal(c.items.ippitsu, 1030432);
+  assert.equal(c.total, 6420632);
+  // 空の入力では 0
+  assert.equal(computeDetail(emptyDetail(), emptyCase(), { accidentDate: '', rate: 0.03 }).total, 0);
+});
+
+await t('共通書式への書き込み：原告欄・上書きあり', () => {
+  const s = ex(), v = run(s);
+  const w = buildWrites(s, v, { side: 'plaintiff', override: true, remarks: true, writeCase: true, today: '2026-12-02' });
+  const D = cellsOf(w, '損害額一覧表'), C = cellsOf(w, '事案の概要'), B = cellsOf(w, '治療費等集計表');
+  assert.equal(C.E11, dateSerial('2024-04-10'));
+  assert.equal(C.I38, dateSerial('1985-06-15'));
+  assert.equal(C.D4, '原告　甲野太郎');
+  assert.equal(B.H8, 800000);
+  assert.equal(D.F53, 0.1);
+  assert.equal(D.F56, -1005000);   // 任意保険金（治療費）
+  assert.equal(D.F57, -300000);    // 任意保険金（その他）
+  assert.equal(D.F60, -563949);    // 自賠責は遅延損害金に充当した分を除いた元本充当額
+  assert.match(D.G60, /うち遅延損害金 186,051円、元本 563,949円/);
+  assert.equal(D.F73, 390962);
+  assert.ok(!('F7' in D) && !('F37' in D));
+  assert.ok(w.notes.some((x) => /アプリで選んだ見解/.test(x)) && !w.notes.some((x) => /共通書式の自動計算（/.test(x)));   // 原告欄の治療費・休業損害は共通書式の式に任せる
+});
+
+await t('共通書式への書き込み：備考を書かない・上書きしない', () => {
+  const s = ex(), v = run(s);
+  const a = cellsOf(buildWrites(s, v, { side: 'trial1', override: true, remarks: false, writeCase: false }), '損害額一覧表');
+  assert.equal(a.L60, -563949); assert.ok(!('M60' in a));
+  assert.equal(a.L37, 1908000); assert.equal(a.L38, 1030432);
+  const b = cellsOf(buildWrites(s, v, { side: 'plaintiff', override: false, writeCase: false }), '損害額一覧表');
+  assert.equal(b.F60, -750000); assert.ok(!('G60' in b));
+});
+
+await t('簡単な入力（費目ごとの金額）からの書き込み', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'fictional'));
+  const w = buildWrites(s, run(s), { side: 'plaintiff', override: true, writeCase: false });
+  const D = cellsOf(w, '損害額一覧表');
+  const total = s.damages.reduce((x, d) => x + Number(d.amount), 0);
+  const written = Object.entries(D).filter(([c, val]) => /^F(7|1[2-9]|2\d|3[0-9]|4[0-7])$/.test(c) && typeof val === 'number').reduce((x, [, val]) => x + val, 0);
+  assert.equal(written, total);
+});
+
+await t('xlsx：共有数式の親セルを上書きしても子セルの式が残る', () => {
+  assert.equal(shiftFormula('IF($F9="","",$F9)+A1', 1, 0), 'IF($F10="","",$F10)+A2');
+  assert.equal(shiftFormula('SUM(H8:H104)*$B$1', 0, 2), 'SUM(J8:J104)*$B$1');
+  const xml = '<worksheet><sheetData><row r="9"><c r="L9" s="1"><f t="shared" ref="L9:L10" si="0">$F9*2</f><v>0</v></c></row><row r="10"><c r="L10" s="1"><f t="shared" si="0"/><v>0</v></c></row></sheetData></worksheet>';
+  const out = setCells(xml, [{ cell: 'L9', value: 5 }, { cell: 'F12', value: '甲' }]);
+  assert.match(out, /<c r="L9" s="1"><v>5<\/v><\/c>/);
+  assert.match(out, /<c r="L10" s="1"><f>\$F10\*2<\/f>/);
+  assert.match(out, /<row r="12"><c r="F12" t="inlineStr"><is><t xml:space="preserve">甲<\/t><\/is><\/c><\/row>/);
+  // 文字参照は 1 回だけ戻す（「&amp;lt;」は「&lt;」のまま）。共有数式を展開しても、数式の中の文字列が化けない
+  assert.equal(unescXml('&amp;lt; &lt; &#65;&#x42; &quot;'), '&lt; < AB "');
+  const x2 = '<worksheet><sheetData><row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="3">IF(B1&lt;0,"&amp;lt;",B1)</f></c></row><row r="2"><c r="A2"><f t="shared" si="3"/></c></row></sheetData></worksheet>';
+  assert.match(setCells(x2, [{ cell: 'A1', value: 1 }]), /<c r="A2"><f>IF\(B2&lt;0,&quot;&amp;lt;&quot;,B2\)<\/f>/);
+  assert.equal(dropCachedValues('<c r="A1" t="str"><f>B1</f><v>x</v></c><c r="A2"><v>3</v></c>'), '<c r="A1"><f>B1</f></c><c r="A2"><v>3</v></c>');
+});
+
+const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);
+if (fs.existsSync(TEMPLATE)) {
+  await t('実物の共通書式に書き込める（tests/local/kyotsu.xlsx）', async () => {
+    const s = ex(), v = run(s);
+    const w = buildWrites(s, v, { side: 'plaintiff', override: true, remarks: true, writeCase: true, today: '2026-12-02' });
+    const out = await fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), w.cells);
+    const zip = await JSZip.loadAsync(out);
+    assert.ok(!zip.file('xl/calcChain.xml'));
+    assert.match(await zip.file('xl/workbook.xml').async('string'), /fullCalcOnLoad="1"/);
+    const all = (await Promise.all(Object.keys(zip.files).filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/.test(p)).map((p) => zip.file(p).async('string')))).join('');
+    assert.match(all, /<c r="F60"[^>]*><v>-563949<\/v><\/c>/);
+    await assert.rejects(fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), { 存在しないシート: [{ cell: 'A1', value: 1 }] }), /シートが見つかりません/);
+  });
+} else console.log('  --   tests/local/kyotsu.xlsx がないので、実物の共通書式への書き込みは確かめていません');
+
+console.log(`kyotsu: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

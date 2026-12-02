@@ -332,4 +332,65 @@ export const EXAMPLES = [
     }),
     expect: { afterPredisposition: 5600000, afterNegligence: 3920000, principal: 2100000, jinshoRange: 1820000 },   // 手計算で確かめた値
   },
+  {
+    id: 'kyotsu-detail', group: 'kyotsu',
+    title: '共通書式に沿って入力する設例（後遺障害14級・入通院・休業・任意保険の一括対応）',
+    note: '架空の事例です。「事案の概要」「治療費等」「損害項目」の画面で、共通書式と同じ項目を入れています。入院雑費は入院日数、通院交通費は通院日数から自動で計算し、逸失利益のライプニッツ係数は症状固定時の年齢と法定利率から計算します。「共通書式」の画面で、裁判所のウェブサイトから取得した共通書式（Excel）を読み込ませると、ここで入れた内容を書き込めます。',
+    state: st({
+      basic: { accidentDate: '2024-04-10', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '10' },
+      damages: [],
+      case: {
+        caseNo: '令和●年(ワ)第●●●●号', plaintiff: '甲野太郎', defendant: '乙山次郎', time: '08:30', place: '大阪市北区○○町1丁目先交差点', evidence: '甲1',
+        scene: '信号機により交通整理の行われている交差点', manner: '青信号で横断歩道を横断中の原告に、右折してきた被告車両が衝突した。',
+        vehicles: [{ side: '原告側', type: '歩行者', regNo: '', driver: '原告', owner: '' }, { side: '被告側', type: '普通乗用自動車', regNo: 'なにわ300あ1234', driver: '被告', owner: '被告' }],
+        liability: [{ subject: '被告', basis: '民法７０９条', detail: '右折時の歩行者の安全確認義務違反（道路交通法38条1項）', evidence: '甲1' }],
+        birth: '1985-06-15', job: '会社員', injury: '頚椎捻挫、右膝挫傷',
+        treatments: [
+          { name: 'Ａ病院', kind: '入院', start: '2024-04-10', end: '2024-04-25' },
+          { name: 'Ａ病院', kind: '通院', start: '2024-04-26', end: '2024-06-30' },
+          { name: 'Ｂクリニック', kind: '通院', start: '2024-07-01', end: '2025-03-31' },
+        ],
+        fixedLabel: '症状固定日', fixedDate: '2025-03-31',
+        sequelae: [{ part: '右膝の疼痛', jibai: '14級9号', claim: '自賠責認定と同じ' }],
+      },
+      detail: {
+        enabled: true,
+        bills: [
+          { hospital: 'Ａ病院', ym: '2024-04', inDays: '16', outDays: '', amount: '800000', evidence: '甲5の1', note: '' },
+          { hospital: 'Ａ病院', ym: '2024-05', inDays: '', outDays: '8', amount: '60000', evidence: '甲5の2', note: '' },
+          { hospital: 'Ａ病院', ym: '2024-06', inDays: '', outDays: '6', amount: '45000', evidence: '甲5の3', note: '' },
+          { hospital: 'Ｂクリニック', ym: '2024-07', inDays: '', outDays: '10', amount: '50000', evidence: '甲6の1', note: '' },
+          { hospital: 'Ｂクリニック', ym: '2024-09', inDays: '', outDays: '10', amount: '50000', evidence: '甲6の2', note: '症状固定まで' },
+        ],
+        transport: [
+          { hospital: 'Ａ病院', oneWay: '400', days: '', evidence: '甲7', note: 'バス' },
+          { hospital: 'Ｂクリニック', oneWay: '300', days: '', evidence: '甲7', note: 'バス' },
+        ],
+        brace: { amount: '30000', reason: '膝装具', evidence: '甲8' },
+        hospMisc: { daily: '1500', days: '', reason: '', evidence: '' },
+        kyugyo: { periods: [
+          { end: '2024-07-31', daily: '12000', mode: '休業期間', days: '', rate: '100' },
+          { end: '2024-10-31', daily: '12000', mode: '休業期間', days: '', rate: '50' },
+          { end: '', daily: '', mode: '休業期間', days: '', rate: '' },
+        ], reason: '事故前3か月の給与（休業損害証明書）', evidence: '甲9' },
+        ippitsu: { periods: [
+          { income: '4500000', lossRate: '5', livingRate: '0', endAge: '44' },
+          { income: '', lossRate: '', livingRate: '', endAge: '' },
+          { income: '', lossRate: '', livingRate: '', endAge: '' },
+        ], reason: '令和6年源泉徴収票', evidence: '甲10' },
+        solatium: [
+          { kind: '入通院慰謝料', amount: '1300000', reason: '入院16日・通院約11か月', evidence: '' },
+          { kind: '後遺障害慰謝料', amount: '1100000', reason: '14級', evidence: '' },
+        ],
+      },
+      payments: [
+        { date: '2024-08-30', type: 'nini', amount: '300000', application: 'principal_waive', note: '休業損害の内払', niniKind: 'other' },
+        { date: '2025-04-15', type: 'nini', amount: '1005000', application: 'principal_waive', note: '治療費（病院へ直接払い）', niniKind: 'treatment' },
+        { date: '2025-08-29', type: 'jibai', amount: '750000', application: 'legal', note: '後遺障害14級' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    // 手計算で確かめた値（共通書式に書き出して Excel の式で計算した「過失相殺後」「控除後」とも一致）
+    expect: { damageTotal: 6420632, afterNegligence: 5778569, interestPaid: 186051, principal: 3909620, attorney: 390962 },
+  },
 ];

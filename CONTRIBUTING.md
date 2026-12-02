@@ -16,6 +16,8 @@
 | 画面の「設例を開く」の設例（入力と期待値） | `site/js/app/examples.mjs`（`tests/examples.mjs` が期待値どおりかを確かめる） |
 | 入力画面・結果の表示 | `site/js/app/main.mjs`・`site/js/app/model.mjs`、`site/css/app.css` |
 | 図 | `site/js/app/charts.mjs` |
+| 共通書式に沿った入力（事案の概要・治療費等・損害項目）と、その計算 | `site/js/app/detail.mjs` |
+| 共通書式への書き出し（どのセルに何を書くか） | `site/js/app/kyotsu.mjs`（Excel の読み書きは `site/js/app/xlsx.mjs`。テストは `tests/kyotsu.mjs`） |
 | アイコン・ソーシャルプレビュー | `tools/icon/icon.svg`・`social-preview.svg` を直し、`sh tools/render-images.sh` で PNG を作り直す |
 | 判例・条文・未解決の論点・自賠責の保険金額・法定利率 | `data/*.json` を直してから `node tools/build-data.mjs` で `site/js/data.mjs` を作り直す（作り直していないとテストが失敗する） |
 | 計算の考え方 | `docs/spec.md`（計算を変えるときは一緒に直す） |
@@ -29,5 +31,6 @@
 ## 守ってほしいこと
 
 - **外部との通信をしない**：アプリは入力をブラウザの外に出さないことを約束しています。`fetch`・`XMLHttpRequest`・`WebSocket` などの通信、`localStorage` などの保存、外部のスクリプト・スタイル・フォントの読み込みは加えないでください（`tests/privacy.mjs` が検査します）。CSP で `style` 属性も使えないので、色などは CSS のクラスか SVG の属性で付けてください。
-- **依存パッケージを増やさない**：ビルドなしで、`site/` を置くだけで動く形を保ちます（ES モジュールを使うため、手元で試すときは `site/` を簡単な Web サーバーで開いてください。例：`python3 -m http.server -d site`）。
+- **依存パッケージを増やさない**：例外は `site/vendor/` の JSZip（共通書式の読み書き用。ライセンス文を同じフォルダに置いています）だけです。ビルドなしで、`site/` を置くだけで動く形を保ちます（ES モジュールを使うため、手元で試すときは `site/` を簡単な Web サーバーで開いてください。例：`python3 -m http.server -d site`）。
+- **共通書式をリポジトリに入れない**：共通書式は利用者が裁判所ウェブサイトから取得して読み込ませる前提です。手元で試すときは `tests/local/kyotsu.xlsx` に置いてください（`.gitignore` 済み）。
 - **実在の事件のデータ・公刊されていない資料を入れない**：テストの設例は、架空の数字か、公刊された判決・判例解説に示された数字で書いてください。根拠には、条文・判例・公刊物だけを挙げてください。

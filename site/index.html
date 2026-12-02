@@ -35,12 +35,14 @@
     <input type="file" id="loadfile" accept=".json,application/json" hidden>
   </div>
 </header>
-<p class="privacy">入力した情報はこのブラウザの中だけで扱います。サーバーへの送信・保存も、サーバーからのデータの取得もしません（閉じると消えます）。続きをするときは「JSON に保存」で手元に保存し、「JSON を読み込む」で戻します。「名前等を消した JSON を保存」は、誤りの報告や改善の提案に入力例を添えるときのためのもので、見出し・メモ・内訳のメモを消して保存します（金額・日付はそのまま残ります）。</p>
+<p class="privacy">入力した情報はこのブラウザの中だけで扱います。サーバーへの送信・保存も、サーバーからのデータの取得もしません（閉じると消えます）。続きをするときは「JSON に保存」で手元に保存し、「JSON を読み込む」で戻します。「名前等を消した JSON を保存」は、誤りの報告や改善の提案に入力例を添えるときのためのもので、見出し・メモ・内訳のメモと、事案の概要の名前・場所・事故の状況・医療機関名など事件を特定できる文字を消して保存します（金額・日付・等級はそのまま残ります）。</p>
 <main class="layout">
   <div id="form" class="form-col"><noscript>JavaScript を有効にしてください。</noscript></div>
   <div class="result-col"><section class="card result"><h2>結果</h2><div id="result"></div></section></div>
 </main>
 <p class="license">© 2026 Ordinarylawyer ／ プログラム: MIT License ／ <a href="https://github.com/Ordinarylawyer/hokendaii" target="_blank" rel="noopener noreferrer">GitHub（ソース・誤りの報告・改善の提案）</a> ／ 未解決の論点を含みます。計算の結果は、利用者の責任で確かめてから使ってください。</p>
+<!-- Excel（共通書式）の読み書きに使う JSZip 3.10.1（MIT License。vendor/jszip.LICENSE.md） -->
+<script src="vendor/jszip.min.js"></script>
 <script type="module" src="js/app/main.mjs"></script>
 </body>
 </html>
