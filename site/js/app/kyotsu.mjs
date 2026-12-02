@@ -1,0 +1,277 @@
+// 共通書式（交通損害賠償事件の共通書式。裁判所公表、令和8年5月14日版）への書き出し。
+// 入力から「どのシートのどのセルに何を書くか」を作る。共通書式そのものは同梱しない（利用者が読み込ませる）。
+import { BENEFITS } from '../engine/engine.mjs';
+import { computeDetail, MAX } from './detail.mjs';
+import { dateSerial } from './xlsx.mjs';
+
+export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表' };
+
+// 書き込む列（損害額一覧表・治療費等集計表の、主張・試算ごとの列）
+export const SIDES = {
+  plaintiff: { label: '原告側主張等', reasonLabel: '理由等', amount: 'F', reason: 'G', evidence: 'H', end: 'G', bill: 'H', billEvidence: 'I', billNote: 'J' },
+  defendant: { label: '被告側主張等', reasonLabel: '理由・証拠等', amount: 'I', reason: 'J', evidence: null, end: 'J', bill: 'K', billEvidence: null, billNote: 'L' },
+  trial1: { label: '試算１', reasonLabel: '備考', amount: 'L', reason: 'M', evidence: null, end: 'M', bill: 'M', billEvidence: null, billNote: 'N' },
+  trial2: { label: '試算２', reasonLabel: '備考', amount: 'N', reason: 'O', evidence: null, end: 'O', bill: 'O', billEvidence: null, billNote: 'P' },
+  trial3: { label: '試算３', reasonLabel: '備考', amount: 'P', reason: 'Q', evidence: null, end: 'Q', bill: 'Q', billEvidence: null, billNote: 'R' },
+  trial4: { label: '試算４', reasonLabel: '備考', amount: 'R', reason: 'S', evidence: null, end: 'S', bill: 'S', billEvidence: null, billNote: 'T' },
+};
+
+const num = (v) => { const s = String(v ?? '').replace(/[,，\s円]/g, ''); const x = Number(s); return s !== '' && Number.isFinite(x) ? x : null; };
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+const dv = (s) => (isDate(s) ? dateSerial(s) : null);
+const yen = (n) => `${Math.round(n).toLocaleString('ja-JP')}円`;
+
+// 労災等給付の行（損害額一覧表 165〜172 行）
+const ROSAI_ROW = { rosai_ryoyo: 165, rosai_kyugyo: 166, rosai_shogai: 167, rosai_kaigo: 169, pension: 170 };
+
+// state・計算結果（view）から書き込みの一覧を作る
+//   opts: { side: 'plaintiff'…, override: true（充当額をアプリの見解で書き込む）, remarks: true（理由等・備考の欄にその旨を書く）, writeCase: true, today: 'YYYY-MM-DD' }
+export function buildWrites(state, view, opts) {
+  const S = SIDES[opts.side] || SIDES.plaintiff;
+  const out = { [SHEETS.case]: [], [SHEETS.damages]: [], [SHEETS.bills]: [] };
+  const put = (sheet, cell, value) => out[sheet].push({ cell, value });
+  const D = (cell, value) => put(SHEETS.damages, cell, value);
+  const B = (cell, value) => put(SHEETS.bills, cell, value);
+  const C = (cell, value) => put(SHEETS.case, cell, value);
+  const k = state.case, d = state.detail, b = state.basic;
+  const notes = [];
+
+  // ---- 表題 ----
+  if (opts.today) {
+    D('J2', dv(opts.today)); B('L2', dv(opts.today));
+    if (opts.writeCase) C('O3', dv(opts.today));
+  }
+  if (k.author) { D('J3', k.author); B('L3', k.author); if (opts.writeCase) C('O4', k.author); }
+
+  // ---- 事案の概要 ----
+  if (opts.writeCase) {
+    if (k.caseNo) C('D3', k.caseNo);
+    if (k.plaintiff) C('D4', `原告　${k.plaintiff}`);
+    if (k.defendant) C('D5', `被告　${k.defendant}`);
+    if (isDate(b.accidentDate)) C('E11', dv(b.accidentDate));
+    if (/^\d{1,2}:\d{2}$/.test(k.time || '')) { const [h, m] = k.time.split(':').map(Number); C('F11', (h * 60 + m) / 1440); }
+    if (k.place) C('I11', k.place);
+    if (k.evidence) C('N11', k.evidence);
+    if (k.scene) C('E12', k.scene);
+    k.vehicles.slice(0, MAX.vehicles).forEach((v, i) => {
+      const r = 13 + i * 2;
+      if (v.side) C(`E${r}`, v.side);
+      if (v.type) C(`F${r}`, v.type);
+      if (v.regNo) C(`K${r}`, v.regNo);
+      if (v.driver) C(`G${r + 1}`, v.driver);
+      if (v.owner) C(`K${r + 1}`, v.owner);
+    });
+    if (k.manner) C('E23', k.manner);
+    k.liability.slice(0, MAX.liability).forEach((l, i) => {
+      const r = 27 + i * 2;
+      if (l.subject) C(`D${r}`, l.subject);
+      if (l.basis) C(`E${r}`, l.basis);
+      if (l.detail) C(`E${r + 1}`, l.detail);
+      if (l.evidence) C(`N${r}`, l.evidence);
+    });
+    if (isDate(k.birth)) C('I38', dv(k.birth));
+    if (k.job) C('I39', k.job);
+    if (k.injury) C('E40', k.injury);
+    k.treatments.slice(0, MAX.treatments).forEach((t, i) => {
+      const r = 42 + i;
+      if (t.name) C(`E${r}`, t.name);
+      if (t.kind) C(`I${r}`, t.kind);
+      if (isDate(t.start)) C(`J${r}`, dv(t.start));
+      if (isDate(t.end)) C(`K${r}`, dv(t.end));
+    });
+    if (k.fixedLabel === '死亡日') C('D69', '死亡日');
+    if (isDate(k.fixedDate)) C('E69', dv(k.fixedDate));
+    k.sequelae.slice(0, MAX.sequelae).forEach((q, i) => {
+      const r = 72 + i;
+      if (q.part) C(`E${r}`, q.part);
+      if (q.jibai) C(`I${r}`, q.jibai);
+      if (q.claim) C(`K${r}`, q.claim);
+    });
+    if (k.sequelaeClaim) C('F78', k.sequelaeClaim);
+    if (k.other) C('E79', k.other);
+  }
+
+  // ---- 治療費等集計表 ----
+  const plaintiffSide = (opts.side || 'plaintiff') === 'plaintiff';
+  if (d.enabled) {
+    d.bills.slice(0, MAX.bills).forEach((x, i) => {
+      const r = 8 + i;
+      if (x.hospital) B(`D${r}`, x.hospital);
+      if (/^\d{4}-\d{2}$/.test(x.ym || '')) B(`E${r}`, dateSerial(`${x.ym}-01`));
+      if (num(x.inDays) !== null) B(`F${r}`, num(x.inDays));
+      if (num(x.outDays) !== null) B(`G${r}`, num(x.outDays));
+      if (num(x.amount) !== null) B(`${S.bill}${r}`, num(x.amount));
+      if (x.evidence && S.billEvidence) B(`${S.billEvidence}${r}`, x.evidence);
+      if (x.note) B(`${S.billNote}${r}`, x.note);
+    });
+    const comp = computeDetail(d, k, { accidentDate: b.accidentDate, rate: view.input.rate });
+    comp.transportRows.slice(0, MAX.transport).forEach((x, i) => {
+      const r = 111 + i;
+      if (x.hospital) B(`D${r}`, x.hospital);
+      if (num(x.oneWay) !== null) B(`E${r}`, num(x.oneWay));
+      if (x.days !== '' && x.days !== undefined) B(`G${r}`, num(x.days));
+      if (!plaintiffSide) B(`${S.bill}${r}`, x.amount);
+      if (x.evidence && S.billEvidence) B(`${S.billEvidence}${r}`, x.evidence);
+      if (x.note) B(`${S.billNote}${r}`, x.note);
+    });
+
+    // ---- 損害額一覧表：損害項目 ----
+    const A = (row, amount, reason, evidence) => {
+      if (amount !== null && amount !== undefined) D(`${S.amount}${row}`, amount);
+      if (reason) D(`${S.reason}${row}`, reason);
+      if (evidence && S.evidence) D(`${S.evidence}${row}`, evidence);
+    };
+    if (!plaintiffSide) { A(7, comp.items.bills || null); A(11, comp.items.transport || null); }
+    if (num(d.brace.amount)) A(8, num(d.brace.amount), d.brace.reason, d.brace.evidence);
+    if (comp.hospMisc.amount) A(9, comp.hospMisc.amount, d.hospMisc.reason || `${Number(num(d.hospMisc.daily)).toLocaleString('ja-JP')}円×${comp.hospMisc.days}日`, d.hospMisc.evidence);
+    if (comp.hospCare.amount) A(10, comp.hospCare.amount, d.hospCare.reason || `${Number(num(d.hospCare.daily)).toLocaleString('ja-JP')}円×${comp.hospCare.days}日`, d.hospCare.evidence);
+    const rows = (list, first, max, labelKey = 'label') => list.slice(0, max).forEach((x, i) => {
+      const r = first + i;
+      if (x[labelKey]) D(`E${r}`, x[labelKey]);
+      A(r, num(x.amount), x.reason, x.evidence);
+    });
+    rows(d.medicalOther, 12, MAX.medicalOther);
+    rows(d.care, 22, MAX.care);
+    rows(d.otherActive, 31, MAX.otherActive);
+    rows(d.otherPassive, 39, MAX.otherPassive);
+    rows(d.solatium, 44, MAX.solatium, 'kind');
+    if (d.kyugyo.reason || d.kyugyo.evidence) A(37, null, d.kyugyo.reason, d.kyugyo.evidence);
+    if (d.ippitsu.reason || d.ippitsu.evidence) A(38, null, d.ippitsu.reason, d.ippitsu.evidence);
+    if (!plaintiffSide) { A(37, comp.items.kyugyo || null); A(38, comp.items.ippitsu || null); }
+
+    // 休業損害計算欄（116〜130 行）
+    d.kyugyo.periods.forEach((p, i) => {
+      const r = 116 + i * 5;
+      const kp = comp.kPeriods[i];
+      if (isDate(p.end)) D(`${S.end}${r}`, dv(p.end));
+      if (!plaintiffSide && isDate(kp.start)) D(`${S.amount}${r}`, dv(kp.start));
+      if (num(p.daily) !== null) D(`${S.amount}${r + 1}`, num(p.daily));
+      D(`E${r + 2}`, p.mode === '休業日数' ? '休業日数' : '休業期間');
+      if (p.mode === '休業日数' || !plaintiffSide) D(`${S.amount}${r + 2}`, kp.days);
+      if (num(p.rate) !== null) D(`${S.amount}${r + 3}`, num(p.rate) / 100);
+    });
+    // 逸失利益算定欄（135〜160 行）
+    d.ippitsu.periods.forEach((p, i) => {
+      const r = 135 + i * 9;
+      if (num(p.income) !== null) D(`${S.amount}${r}`, num(p.income));
+      if (num(p.lossRate) !== null) D(`${S.amount}${r + 1}`, num(p.lossRate) / 100);
+      if (num(p.livingRate) !== null) D(`${S.amount}${r + 2}`, num(p.livingRate) / 100);
+      if (num(p.endAge) !== null) D(`${S.amount}${r + 4}`, num(p.endAge));
+    });
+  } else {
+    // 簡単な入力（費目ごとの金額だけ）のときは、費目に対応する行へ金額を直接書く（治療費・休業損害・逸失利益は共通書式の式を上書きする）
+    const ds = state.damages.filter((x) => num(x.amount));
+    const one = (row, list) => {
+      if (!list.length) return;
+      D(`${S.amount}${row}`, list.reduce((s, x) => s + num(x.amount), 0));
+      const t = list.map((x) => x.label).filter(Boolean).join('、');
+      if (t) D(`${S.reason}${row}`, t);
+    };
+    const many = (first, max, list, label) => {
+      list.slice(0, max).forEach((x, i) => {
+        D(`E${first + i}`, x.label || label);
+        D(`${S.amount}${first + i}`, num(x.amount));
+      });
+      if (list.length > max) notes.push(`「${label}」の行が共通書式の空き行より多いため、${max + 1} 件目以降は書き込んでいません。`);
+    };
+    const g = (k) => ds.filter((x) => x.group === k);
+    one(7, g('medical'));
+    many(12, MAX.medicalOther, g('medical_other'), 'その他の療養費');
+    many(22, MAX.care, g('care'), '介護費');
+    many(31, MAX.otherActive, [...g('funeral'), ...g('other')], 'その他積極損害');
+    one(37, g('kyugyo'));
+    one(38, g('ippitsu'));
+    many(39, MAX.otherPassive, g('negative'), 'その他消極損害');
+    many(44, MAX.solatium, g('solatium'), '慰謝料');
+    notes.push('損害は「費目ごとの金額」の入力から書き込みました。治療費等集計表・休業損害計算欄・逸失利益算定欄は使っていません（詳しく書き込むときは「損害」の画面で「共通書式に沿って詳しく入れる」を選んでください）。');
+  }
+
+  // ---- 素因減額・過失相殺 ----
+  D(`${S.amount}50`, (num(b.predispositionPercent) || 0) / 100);
+  D(`${S.amount}53`, (num(b.negligencePercent) || 0) / 100);
+
+  // ---- 損害の填補等 ----
+  const r = view.r, input = view.input;
+  const pays = input.payments;
+  const byType = (t) => pays.filter((p) => p.type === t);
+  const sumPaid = (list) => list.reduce((s, p) => s + p.amount, 0);
+  const subFor = (p) => r.subrogation.find((x) => x.index === p._index && x.type === p.type);
+  const principalPart = (p) => {
+    // 法定充当・元本充当で元本に充てた額（人傷保険金額を超える分の組替えを含む）
+    const ls = r.log.filter((l) => !l.fromJinsho && l.date === p.date && l.type === p.type && (l.toPrincipal !== undefined || l.step.startsWith('弁済（元本')));
+    return ls.reduce((s, l) => s + (l.toPrincipal ?? l.amount ?? 0), 0);
+  };
+  const legalNote = (p) => {
+    const l = r.log.find((x) => !x.fromJinsho && x.date === p.date && x.type === p.type && x.toInterest !== undefined);
+    return l && l.toInterest ? `${p.date} 支払 ${yen(p.amount)}（うち遅延損害金 ${yen(l.toInterest)}、元本 ${yen(l.toPrincipal)}）` : '';
+  };
+  const opinion = [];
+  const o = view.opt;
+  if (pays.some((p) => p.type === 'rosai_ryoyo')) opinion.push(`U10 案${o.U10}`);
+  if (pays.some((p) => BENEFITS[p.type]?.order === 'U2')) opinion.push(`U2 案${o.U2}`);
+  if (pays.some((p) => p.type === 'pension')) opinion.push(`U9 案${o.U9}`);
+  const tag = `hokendaii で計算${opinion.length ? `（${opinion.join('・')}）` : ''}`;
+
+  // 理由等（試算欄では備考）への記載。opts.remarks が false なら書かない
+  const Note = (cell, text) => { if (opts.remarks !== false) D(cell, text); };
+  // 任意保険金（治療費／その他）
+  const nini = byType('nini');
+  const niniT = nini.filter((p) => state.payments[p._index]?.niniKind === 'treatment');
+  const niniO = nini.filter((p) => state.payments[p._index]?.niniKind !== 'treatment');
+  const niniVal = (list) => (opts.override ? list.reduce((s, p) => s + principalPart(p), 0) : sumPaid(list));
+  if (niniT.length) { D(`${S.amount}56`, -niniVal(niniT)); if (opts.override) { const t = niniT.map(legalNote).filter(Boolean).join('、'); if (t) Note(`${S.reason}56`, `${t}。${tag}`); } }
+  if (niniO.length) { D(`${S.amount}57`, -niniVal(niniO)); if (opts.override) { const t = niniO.map(legalNote).filter(Boolean).join('、'); if (t) Note(`${S.reason}57`, `${t}。${tag}`); } }
+
+  // 労災保険金等（給付額は充当欄 165〜172 行へ。上書きのときは 58 行に充当額を直接書く）
+  const rosai = pays.filter((p) => ROSAI_ROW[p.type] || p.type === 'rosai_izoku');
+  const rows165 = {};
+  for (const p of rosai) { const row = ROSAI_ROW[p.type] || 172; rows165[row] = (rows165[row] || 0) + p.amount; }
+  for (const [row, v] of Object.entries(rows165)) D(`${S.amount}${row}`, v);
+  if (rows165[172]) D('D172', '消極損害');
+  if (pays.some((p) => p.type === 'pension')) Note(`${S.reason}170`, '障害（遺族）基礎年金・厚生年金の合計');
+  if (opts.override && rosai.length) {
+    const used = rosai.reduce((s, p) => s + (subFor(p)?.amount || 0), 0);
+    D(`${S.amount}58`, -used);
+    Note(`${S.reason}58`, `給付額 ${yen(sumPaid(rosai))}、充当額 ${yen(used)}（${tag}。費目拘束・控除の順序はアプリの見解による）`);
+  }
+
+  // 人身傷害保険金（上書きのときは 59 行に代位の範囲を直接書く）
+  const jinsho = byType('jinsho');
+  if (jinsho.length) {
+    D(`${S.amount}185`, sumPaid(jinsho));
+    if (opts.override && r.jinsho) {
+      D(`${S.amount}59`, -r.jinsho.subrogationRange);
+      Note(`${S.reason}59`, `支払額 ${yen(r.jinsho.paid + (r.jinsho.excess || 0))}、充当額 ${yen(r.jinsho.subrogationRange)}（裁判基準差額説${r.jinsho.excess ? `。人傷保険金額を超える ${yen(r.jinsho.excess)} は自賠責保険金の立替払として自賠責欄に計上` : ''}。${tag}）`);
+    }
+  }
+
+  // 自賠責保険金
+  const jibai = byType('jibai');
+  const jibaiFromJinsho = opts.override && r.jinsho?.excess ? r.log.filter((l) => l.fromJinsho).reduce((s, l) => s + (l.toPrincipal || 0), 0) : 0;
+  if (jibai.length || jibaiFromJinsho) {
+    const v = opts.override ? jibai.reduce((s, p) => s + principalPart(p), 0) + jibaiFromJinsho : sumPaid(jibai);
+    D(`${S.amount}60`, -v);
+    if (opts.override) { const t = jibai.map(legalNote).filter(Boolean).join('、'); if (t || jibaiFromJinsho) Note(`${S.reason}60`, `${[t, jibaiFromJinsho ? `人傷会社の立替払のうち元本 ${yen(jibaiFromJinsho)}` : ''].filter(Boolean).join('、')}。遅延損害金に充当した分を除き、元本に充当した額を記載。${tag}`); }
+  }
+
+  // 共通書式に欄のない給付（健保・介護保険・葬祭料など）は 61〜67 行に入れる
+  const others = pays.filter((p) => BENEFITS[p.type]?.social && !ROSAI_ROW[p.type] && p.type !== 'rosai_izoku');
+  others.slice(0, 7).forEach((p, i) => {
+    const row = 61 + i;
+    const used = subFor(p)?.amount ?? p.amount;
+    D(`E${row}`, BENEFITS[p.type].label.replace(/（.*$/, ''));
+    D(`${S.amount}${row}`, -used);
+    Note(`${S.reason}${row}`, `${p.date} 給付 ${yen(p.amount)}、控除額 ${yen(used)}（${tag}）`);
+  });
+  if (others.length > 7) notes.push('共通書式の「損害の填補等」の空き行が足りないため、8 件目以降の給付は書き込んでいません。');
+
+  // 弁護士費用
+  if (r.attorney) D(`${S.amount}73`, r.attorney);
+
+  if (opts.override) notes.push(`労災保険金等・人身傷害保険金・自賠責保険金・任意保険金の欄は、共通書式の自動計算・入力に代えて、アプリで選んだ見解による充当額（元本に充てた額）を書き込みました${opts.remarks !== false ? `（その旨を「${S.reasonLabel}」欄に記載）` : ''}。「控除後」の額は、アプリの残元本と同じになります（素因減額・過失相殺の端数の違いを除く）。`);
+  if (opts.override && r.interestArrears) notes.push(`充当しきれなかった遅延損害金 ${yen(r.interestArrears)} は、共通書式に欄がないので書き込んでいません。`);
+  if (opts.override && r.fixedInterest) notes.push(`元本に充当した額についての確定遅延損害金 ${yen(r.fixedInterest)} は、共通書式に欄がないので書き込んでいません。`);
+  if (!opts.override) notes.push('労災保険金等・人身傷害保険金の充当額は、共通書式の自動計算（労災は過失相殺後に控除、療養費に通院交通費等を含む、人傷は差額説）によります。');
+  if (input.predisposition) notes.push('共通書式の素因減額・過失相殺は合計額に対して円未満を切り捨てるので、費目ごとに計算するアプリの結果と数円ずれることがあります。');
+  return { cells: out, notes };
+}

@@ -1,0 +1,130 @@
+// Excel（.xlsx）のセルに値を書き込む小さな道具。数式・書式・入力規則はそのまま残す。
+// 利用者が読み込ませた共通書式に書き込むために使う。DOM を使わないので、テストからも読める。
+// JSZip（site/vendor/jszip.min.js）は呼び出し側から渡す。
+
+const escXml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  // XML 1.0 で使えない制御文字を除く（改行・タブは残す）
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+
+export const colNum = (c) => [...c].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+export const colName = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const splitRef = (r) => { const m = /^([A-Z]+)(\d+)$/.exec(r); return { col: colNum(m[1]), row: +m[2] }; };
+
+// 日付（YYYY-MM-DD）→ Excel のシリアル値（1900 年基準）
+export function dateSerial(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000);
+}
+
+// 共有数式の参照を、行・列の差だけずらす（$ の付いた部分は動かさない。文字列の中は触らない）
+export function shiftFormula(f, dRow, dCol) {
+  let out = '', i = 0;
+  while (i < f.length) {
+    if (f[i] === '"') { const j = f.indexOf('"', i + 1); out += f.slice(i, j + 1); i = j + 1; continue; }
+    if (f[i] === "'") { const j = f.indexOf("'", i + 1); out += f.slice(i, j + 1); i = j + 1; continue; }
+    const m = /^(\$?)([A-Z]{1,3})(\$?)(\d+)/.exec(f.slice(i));
+    const prev = i > 0 ? f[i - 1] : '';
+    if (m && !/[A-Za-z0-9_.]/.test(prev) && f[i + m[0].length] !== '(') {
+      const c = m[1] ? m[2] : colName(colNum(m[2]) + dCol);
+      const r = m[3] ? m[4] : String(+m[4] + dRow);
+      out += `${m[1]}${c}${m[3]}${r}`; i += m[0].length; continue;
+    }
+    out += f[i]; i += 1;
+  }
+  return out;
+}
+
+const cellRe = (ref) => new RegExp(`<c r="${ref}"(?:\\s[^>]*?)?(?:/>|>[\\s\\S]*?</c>)`);
+
+// 書き込む前に、書き込み先が共有数式の元のセルなら、同じ組のセルを普通の数式に直す
+function unshare(xml, refs) {
+  const masterRe = /<c r="([A-Z]+\d+)"([^>]*)><f t="shared" ref="([^"]+)" si="(\d+)"(?:\/>|>([^<]*)<\/f>)/g;
+  const targets = new Set(refs);
+  const groups = [];
+  let m;
+  while ((m = masterRe.exec(xml))) if (targets.has(m[1]) && m[5] !== undefined) groups.push({ master: m[1], si: m[4], formula: m[5] });
+  for (const g of groups) {
+    const base = splitRef(g.master);
+    // 元のセル自身
+    xml = xml.replace(new RegExp(`(<c r="${g.master}"[^>]*>)<f t="shared" ref="[^"]+" si="${g.si}">([^<]*)</f>`), `$1<f>$2</f>`);
+    // 同じ組の他のセル
+    xml = xml.replace(new RegExp(`<c r="([A-Z]+\\d+)"([^>]*)><f t="shared" si="${g.si}"/>`, 'g'), (all, ref, attrs) => {
+      const p = splitRef(ref);
+      return `<c r="${ref}"${attrs}><f>${escXml(shiftFormula(g.formula.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), p.row - base.row, p.col - base.col))}</f>`;
+    });
+  }
+  return xml;
+}
+
+// writes: [{ cell: 'F8', value: 123 | '文字' | null }]（null は空にする）
+export function setCells(xml, writes) {
+  xml = unshare(xml, writes.map((w) => w.cell));
+  for (const w of writes) {
+    const re = cellRe(w.cell);
+    const old = re.exec(xml);
+    const style = old ? (/\ss="(\d+)"/.exec(old[0]) || [])[1] : undefined;
+    const s = style ? ` s="${style}"` : '';
+    let cell;
+    if (w.value === null || w.value === undefined || w.value === '') cell = `<c r="${w.cell}"${s}/>`;
+    else if (typeof w.value === 'number') cell = `<c r="${w.cell}"${s}><v>${w.value}</v></c>`;
+    else cell = `<c r="${w.cell}"${s} t="inlineStr"><is><t xml:space="preserve">${escXml(w.value)}</t></is></c>`;
+    if (old) { xml = xml.replace(re, cell); continue; }
+    // セルがないときは、行の中の正しい位置に入れる（行もなければ作る）
+    const { row, col } = splitRef(w.cell);
+    const rowRe = new RegExp(`<row r="${row}"([^>]*?)(/>|>([\\s\\S]*?)</row>)`);
+    const rm = rowRe.exec(xml);
+    if (rm) {
+      const inner = rm[3] || '';
+      const cells = inner.match(/<c r="[A-Z]+\d+"[\s\S]*?(?:\/>|<\/c>)/g) || [];
+      let pos = inner.length;
+      let acc = 0;
+      for (const c of cells) { const at = inner.indexOf(c, acc); const r = /<c r="([A-Z]+)/.exec(c)[1]; if (colNum(r) > col) { pos = at; break; } acc = at + c.length; }
+      const newInner = inner.slice(0, pos) + cell + inner.slice(pos);
+      xml = xml.replace(rowRe, `<row r="${row}"${rm[1]}>${newInner}</row>`);
+    } else {
+      const rows = [...xml.matchAll(/<row r="(\d+)"/g)];
+      const next = rows.find((x) => +x[1] > row);
+      const newRow = `<row r="${row}">${cell}</row>`;
+      xml = next ? xml.slice(0, next.index) + newRow + xml.slice(next.index) : xml.replace('</sheetData>', `${newRow}</sheetData>`);
+    }
+  }
+  return xml;
+}
+
+// 数式セルの計算結果（<v>）を取り除く。式そのものは残す
+export function dropCachedValues(xml) {
+  return xml.replace(/(<c\b[^>]*>)(<f\b[^>]*\/>|<f\b[^>]*>[^<]*<\/f>)(?:<v\/>|<v>[^<]*<\/v>)(<\/c>)/g,
+    (all, open, f, close) => `${open.replace(/\st="(?:str|b|e|n)"/, '')}${f}${close}`);
+}
+
+// 共通書式などの .xlsx に書き込み、新しい .xlsx（Uint8Array）を返す
+//   cellsBySheet: { シート名: [{ cell, value }] }
+export async function fillWorkbook(JSZip, data, cellsBySheet) {
+  const zip = await JSZip.loadAsync(data);
+  const wb = await zip.file('xl/workbook.xml').async('string');
+  const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const missing = [];
+  for (const [name, writes] of Object.entries(cellsBySheet)) {
+    const sm = new RegExp(`<sheet name="${escXml(name)}"[^>]*r:id="([^"]+)"`).exec(wb);
+    if (!sm) { missing.push(name); continue; }
+    const tm = new RegExp(`Id="${sm[1]}"[^>]*Target="([^"]+)"`).exec(rels) || new RegExp(`Target="([^"]+)"[^>]*Id="${sm[1]}"`).exec(rels);
+    const path = `xl/${tm[1].replace(/^\/?xl\//, '')}`;
+    const xml = await zip.file(path).async('string');
+    zip.file(path, setCells(xml, writes));
+  }
+  if (missing.length) throw new Error(`共通書式のシートが見つかりません：${missing.join('、')}（共通書式のファイルか、版を確かめてください）`);
+  // 数式セルに残っている前回の計算結果を消す（再計算しない表示ソフトで古い値が見えないようにする）
+  for (const path of Object.keys(zip.files).filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/.test(p))) {
+    zip.file(path, dropCachedValues(await zip.file(path).async('string')));
+  }
+  // 開いたときに数式を計算し直させる。計算順序の記録（calcChain）は書き換えたセルと合わなくなるので消す
+  let wb2 = wb.includes('<calcPr') ? wb.replace(/<calcPr([^/]*)\/>/, (all, a) => `<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"/>`) : wb.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>');
+  zip.file('xl/workbook.xml', wb2);
+  if (zip.file('xl/calcChain.xml')) {
+    zip.remove('xl/calcChain.xml');
+    zip.file('xl/_rels/workbook.xml.rels', rels.replace(/<Relationship [^>]*Target="calcChain.xml"\/>/, ''));
+    const ct = await zip.file('[Content_Types].xml').async('string');
+    zip.file('[Content_Types].xml', ct.replace(/<Override PartName="\/xl\/calcChain.xml"[^>]*\/>/, ''));
+  }
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
