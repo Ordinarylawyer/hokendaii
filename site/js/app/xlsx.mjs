@@ -6,6 +6,14 @@ const escXml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
   // XML 1.0 で使えない制御文字を除く（改行・タブは残す）
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 
+// XML の文字参照を 1 回の置換で戻す（&amp; を先に戻すと「&amp;lt;」が「<」になる二重の戻しになるため）
+const XML_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+export const unescXml = (s) => String(s).replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9A-Fa-f]+);/g, (all, e) => {
+  if (e[0] !== '#') return XML_ENT[e];
+  const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+  return Number.isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+});
+
 export const colNum = (c) => [...c].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 export const colName = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 const splitRef = (r) => { const m = /^([A-Z]+)(\d+)$/.exec(r); return { col: colNum(m[1]), row: +m[2] }; };
@@ -50,7 +58,7 @@ function unshare(xml, refs) {
     // 同じ組の他のセル
     xml = xml.replace(new RegExp(`<c r="([A-Z]+\\d+)"([^>]*)><f t="shared" si="${g.si}"/>`, 'g'), (all, ref, attrs) => {
       const p = splitRef(ref);
-      return `<c r="${ref}"${attrs}><f>${escXml(shiftFormula(g.formula.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), p.row - base.row, p.col - base.col))}</f>`;
+      return `<c r="${ref}"${attrs}><f>${escXml(shiftFormula(unescXml(g.formula), p.row - base.row, p.col - base.col))}</f>`;
     });
   }
   return xml;

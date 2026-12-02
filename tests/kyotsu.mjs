@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
 import { buildWrites } from '../site/js/app/kyotsu.mjs';
-import { setCells, shiftFormula, dropCachedValues, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
+import { setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { run, stateFromExample } from '../site/js/app/model.mjs';
 import { JSZip } from './jszip.mjs';
@@ -78,6 +78,10 @@ await t('xlsx：共有数式の親セルを上書きしても子セルの式が�
   assert.match(out, /<c r="L9" s="1"><v>5<\/v><\/c>/);
   assert.match(out, /<c r="L10" s="1"><f>\$F10\*2<\/f>/);
   assert.match(out, /<row r="12"><c r="F12" t="inlineStr"><is><t xml:space="preserve">甲<\/t><\/is><\/c><\/row>/);
+  // 文字参照は 1 回だけ戻す（「&amp;lt;」は「&lt;」のまま）。共有数式を展開しても、数式の中の文字列が化けない
+  assert.equal(unescXml('&amp;lt; &lt; &#65;&#x42; &quot;'), '&lt; < AB "');
+  const x2 = '<worksheet><sheetData><row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="3">IF(B1&lt;0,"&amp;lt;",B1)</f></c></row><row r="2"><c r="A2"><f t="shared" si="3"/></c></row></sheetData></worksheet>';
+  assert.match(setCells(x2, [{ cell: 'A1', value: 1 }]), /<c r="A2"><f>IF\(B2&lt;0,&quot;&amp;lt;&quot;,B2\)<\/f>/);
   assert.equal(dropCachedValues('<c r="A1" t="str"><f>B1</f><v>x</v></c><c r="A2"><v>3</v></c>'), '<c r="A1"><f>B1</f></c><c r="A2"><v>3</v></c>');
 });
 
