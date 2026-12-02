@@ -65,7 +65,7 @@ export const EXAMPLE_DETAILS = {
       birth: '1984-05-10', job: '会社員', injury: '頚椎捻挫、右手関節捻挫',
       treatments: [tr('Ｄ病院', '入院', '2024-07-01', '2024-07-10'), tr('Ｄ病院', '通院', '2024-07-11', '2025-01-31')],
       fixedLabel: '症状固定日', fixedDate: '2025-01-31',
-      sequelae: [{ part: '頚部痛', jibai: '14級9号', claim: '自賠責認定と同じ' }],
+      sequelae: [{ part: '頚部痛', jibai: '14級9号', claim: '', same: true }],
     },
     detail: {
       bills: [bill('Ｄ病院', '2024-07', 10, 0, 800000, '甲3の1'), bill('Ｄ病院', '2024-08', 0, 10, 300000, '甲3の2'), bill('Ｄ病院', '2024-09', 0, 8, 200000, '甲3の3'),
@@ -96,7 +96,7 @@ export const EXAMPLE_DETAILS = {
       birth: '1985-03-01', job: '会社員', injury: '左脛骨高原骨折',
       treatments: [tr('Ｅ病院', '入院', '2024-06-10', '2024-07-19'), tr('Ｅ病院', '通院', '2024-07-20', '2025-06-30')],
       fixedLabel: '症状固定日', fixedDate: '2025-06-30',
-      sequelae: [{ part: '左膝の神経症状', jibai: '12級13号', claim: '自賠責認定と同じ' }],
+      sequelae: [{ part: '左膝の神経症状', jibai: '12級13号', claim: '', same: true }],
     },
     detail: {
       bills: [bill('Ｅ病院', '2024-06', 21, 0, 900000, '甲3の1'), bill('Ｅ病院', '2024-07', 19, 0, 600000, '甲3の2'), bill('Ｅ病院', '2024-08', 0, 12, 150000, '甲3の3'),
@@ -115,7 +115,7 @@ export const EXAMPLE_DETAILS = {
       birth: '1983-02-01', job: '会社員', injury: '腰椎圧迫骨折（既往の脊柱管狭窄症あり）',
       treatments: [tr('Ｆ病院', '入院', '2023-06-01', '2023-07-10'), tr('Ｆ病院', '通院', '2023-07-11', '2024-05-31')],
       fixedLabel: '症状固定日', fixedDate: '2024-05-31',
-      sequelae: [{ part: '脊柱の変形', jibai: '10級', claim: '自賠責認定と同じ' }],
+      sequelae: [{ part: '脊柱の変形', jibai: '10級', claim: '', same: true }],
     },
     detail: {
       bills: [bill('Ｆ病院', '2023-06', 25, 0, 1100000, '甲3の1'), bill('Ｆ病院', '2023-07', 10, 0, 500000, '甲3の2'), bill('Ｆ病院', '2023-08', 0, 10, 200000, '甲3の3'),
@@ -160,7 +160,7 @@ export const EXAMPLE_DETAILS = {
       birth: '1984-08-20', job: '運転手', injury: '右肩腱板損傷（既往の変性あり）',
       treatments: [tr('Ｉ病院', '入院', '2024-02-15', '2024-02-28'), tr('Ｉ病院', '通院', '2024-03-01', '2025-01-31')],
       fixedLabel: '症状固定日', fixedDate: '2025-01-31',
-      sequelae: [{ part: '右肩関節の機能障害', jibai: '12級6号', claim: '自賠責認定と同じ' }],
+      sequelae: [{ part: '右肩関節の機能障害', jibai: '12級6号', claim: '', same: true }],
     },
     detail: {
       bills: [bill('Ｉ病院', '2024-02', 14, 0, 1300000, '甲3の1'), bill('Ｉ病院', '2024-03', 0, 12, 500000, '甲3の2'), bill('Ｉ病院', '2024-04', 0, 12, 400000, '甲3の3'), bill('Ｉ病院', '2024-05', 0, 10, 300000, '甲3の4')],
@@ -176,7 +176,7 @@ export const EXAMPLE_DETAILS = {
       birth: '1984-03-03', job: '会社員', injury: '頚椎捻挫、腰椎捻挫（既往の椎間板変性あり）',
       treatments: [tr('Ｊ整形外科', '通院', '2024-01-20', '2024-12-20')],
       fixedLabel: '症状固定日', fixedDate: '2024-12-20',
-      sequelae: [{ part: '頚部・腰部の神経症状', jibai: '12級13号', claim: '自賠責認定と同じ' }],
+      sequelae: [{ part: '頚部・腰部の神経症状', jibai: '12級13号', claim: '', same: true }],
     },
     detail: {
       kyugyo: kyugyoDays(10000, 100, '事故前3か月の給与から日額10,000円', '甲5'),

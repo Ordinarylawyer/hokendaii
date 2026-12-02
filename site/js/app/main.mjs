@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
-import { computeDetail, visitDays, MAX, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS } from './detail.mjs';
+import { computeDetail, visitDays, MAX, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS } from './detail.mjs';
 import { buildWrites, SIDES, checkTemplate } from './kyotsu.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
 import { fillWorkbook, buildWorkbook } from './xlsx.mjs';
@@ -77,18 +77,23 @@ const sel = (path, options, label, extra = '') => {
 const calc = (key) => `<output class="calc" data-calc="${esc(key)}"></output>`;
 
 // 行の表（共通書式の行に対応する入力）
-//   cols: [{ key, label, type: text|num|date|month|select|calc, options, list, calc: (i) => key, ph }]
+//   cols: [{ key, label, type: text|num|date|month|select|check|calc, options, list, calc: (i) => key, ph, rerender,
+//            off: (row) => true のとき入力できなくする（グレーアウト）, offPh: そのときの表示 }]
 function rowsTable(list, cols, { max, add }) {
   const rows = getPath(list);
   const cell = (c, i) => {
     const path = `${list}.${i}.${c.key}`;
-    const ph = c.ph ? ` placeholder="${esc(c.ph)}"` : '';
-    if (c.type === 'num') return numIn(path, c.label, ph);
-    if (c.type === 'date') return inp(path, ` type="date" aria-label="${esc(c.label)}"`);
-    if (c.type === 'month') return inp(path, ` type="month" aria-label="${esc(c.label)}"`);
-    if (c.type === 'select') return sel(path, c.options, c.label);
+    const off = c.off && c.off(rows[i]);
+    const ph = off && c.offPh ? ` placeholder="${esc(c.offPh)}"` : c.ph ? ` placeholder="${esc(c.ph)}"` : '';
+    const ex = `${off ? ' disabled' : ''}${c.rerender ? ' data-rerender="1"' : ''}`;
+    if (c.type === 'num') return numIn(path, c.label, ph + ex);
+    if (c.type === 'date') return inp(path, ` type="date" aria-label="${esc(c.label)}"${ex}`);
+    if (c.type === 'month') return inp(path, ` type="month" aria-label="${esc(c.label)}"${ex}`);
+    if (c.type === 'select') return sel(path, c.options, c.label, ex);
+    if (c.type === 'check') return `<label class="check inline"><input type="checkbox" data-path="${path}"${getPath(path) ? ' checked' : ''}${ex}> ${esc(c.text || '')}</label>`;
     if (c.type === 'calc') return calc(c.calc(i));
-    return inp(path, ` aria-label="${esc(c.label)}"${c.list ? ` list="${c.list}"` : ''}${ph}`);
+    if (off) return `<input value="" aria-label="${esc(c.label)}"${ph} disabled>`;
+    return inp(path, ` aria-label="${esc(c.label)}"${c.list ? ` list="${c.list}"` : ''}${ph}${ex}`);
   };
   return `<div class="scroll"><table class="rows grid"><thead><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>
     ${rows.map((r, i) => `<tr>${cols.map((c) => `<td class="${c.type === 'num' || c.type === 'calc' ? 'n' : ''}${c.w ? ` w${c.w}` : ''}">${cell(c, i)}</td>`).join('')}<td><button class="x" data-act="delRow" data-list="${list}" data-i="${i}" aria-label="この行を消す">×</button></td></tr>`).join('')}
@@ -188,7 +193,9 @@ function secCase() {
   <section class="card">
     <h2>後遺障害</h2>
     ${rowsTable('case.sequelae', [
-      { key: 'part', label: '部位・内容' }, { key: 'jibai', label: '自賠責の等級', w: 7, ph: '14級9号' }, { key: 'claim', label: '主張する等級', w: 7 },
+      { key: 'part', label: '部位・内容' }, { key: 'jibai', label: '自賠責の等級', w: 7, ph: '14級9号' },
+      { key: 'same', label: '自賠責認定と同じ', type: 'check', text: '同じ', rerender: true },
+      { key: 'claim', label: '主張する等級', w: 7, off: (r) => r.same, offPh: '自賠責認定と同じ' },
     ], { max: MAX.sequelae, add: '後遺障害を足す' })}
     <label>後遺障害についての原告側の主張<input data-path="case.sequelaeClaim" value="${esc(k.sequelaeClaim)}"></label>
     <label>その他<textarea data-path="case.other" rows="2">${esc(k.other)}</textarea></label>
@@ -215,11 +222,15 @@ function secBills() {
   <section class="card">
     <h2>通院交通費</h2>
     ${rowsTable('detail.transport', [
-      { key: 'hospital', label: '医療機関', list: 'hosp-list' }, { key: 'oneWay', label: '片道（円）', type: 'num', w: 5 },
+      { key: 'hospital', label: '医療機関', list: 'hosp-list' },
+      { key: 'method', label: '方法', type: 'select', options: TRANSPORT_METHODS, rerender: true },
+      { key: 'oneWay', label: '片道の運賃（円）', type: 'num', w: 5, off: (r) => r.method === '自家用車' },
+      { key: 'km', label: '片道の距離（km）', type: 'num', w: 4, off: (r) => r.method !== '自家用車' },
+      { key: 'perKm', label: '1kmあたり（円）', type: 'num', w: 4, off: (r) => r.method !== '自家用車', ph: '例：15' },
       { key: 'days', label: '日数', type: 'num', w: 4, ph: '自動' }, { key: 'amt', label: '金額（往復）', type: 'calc', calc: (i) => `tr.${i}.amount` },
       { key: 'evidence', label: '証拠', w: 5 }, { key: 'note', label: '備考' },
     ], { max: MAX.transport, add: '行を足す' })}
-    <p class="hint">日数を空けると、上の表のその医療機関の通院日数の合計を使います。金額は 片道 × 2 × 日数 です。</p>
+    <p class="hint">日数を空けると、上の表のその医療機関の通院日数の合計を使います。金額は、公共交通機関なら 片道の運賃 × 2 × 日数、自家用車なら 片道の距離 × 1km あたりの額（ガソリン代等） × 2 × 日数 です（円未満は切り捨て）。駐車場代・高速道路料金は「その他の療養費」に入れてください。</p>
   </section>`;
 }
 

@@ -3,7 +3,7 @@ import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTI
 import { DATA } from '../data.mjs';
 import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
-import { emptyCase, emptyDetail, mergeDamages } from './detail.mjs';
+import { emptyCase, emptyDetail, mergeDamages, TRANSPORT_METHODS } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 
 export const VERSION = 1;
@@ -261,6 +261,9 @@ export function normalize(obj) {
   for (const k of ['meta', 'basic', 'options', 'recovery']) s[k] = { ...base[k], ...pickKnown(obj[k], base[k]) };
   s.case = deepNormalize(obj.case, base.case);
   s.detail = deepNormalize(obj.detail, base.detail);
+  // 前の版の「自賠責認定と同じ」の文字は、チェックに置き換える
+  for (const q of s.case.sequelae) if (/^\s*自賠責(の)?認定と同じ\s*$/.test(q.claim)) { q.same = true; q.claim = ''; }
+  for (const t of s.detail.transport) if (!TRANSPORT_METHODS.includes(t.method)) t.method = TRANSPORT_METHODS[0];
   s.kyotsu = { ...base.kyotsu, ...pickKnown(obj.kyotsu, base.kyotsu) };
   s.damages = Array.isArray(obj.damages) ? obj.damages.map((d) => ({ group: GROUPS[d?.group] ? d.group : 'other', label: str(d?.label), amount: str(d?.amount) })) : base.damages;
   s.payments = Array.isArray(obj.payments) ? obj.payments.map((p) => ({
@@ -275,9 +278,9 @@ export const ROW_SHAPES = {
   vehicles: { side: '', type: '', regNo: '', driver: '', owner: '' },
   liability: { subject: '', basis: '', detail: '', evidence: '' },
   treatments: { name: '', kind: '', start: '', end: '' },
-  sequelae: { part: '', jibai: '', claim: '' },
+  sequelae: { part: '', jibai: '', same: false, claim: '' },   // same：主張する等級が自賠責の認定と同じ
   bills: { hospital: '', ym: '', inDays: '', outDays: '', amount: '', evidence: '', note: '' },
-  transport: { hospital: '', oneWay: '', days: '', evidence: '', note: '' },
+  transport: { hospital: '', method: '公共交通機関', oneWay: '', km: '', perKm: '', days: '', evidence: '', note: '' },   // method：公共交通機関（片道の運賃）／自家用車（片道の距離 × 1km あたりの額）
   medicalOther: { label: '', amount: '', reason: '', evidence: '' },
   care: { label: '', amount: '', reason: '', evidence: '' },
   otherActive: { label: '', amount: '', reason: '', evidence: '' },

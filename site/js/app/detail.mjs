@@ -4,6 +4,7 @@
 export const MAX = { vehicles: 6, liability: 4, treatments: 24, sequelae: 6, bills: 96, transport: 10, medicalOther: 9, care: 8, otherActive: 5, otherPassive: 4, solatium: 4 };
 export const SOLATIUM_KINDS = ['通院慰謝料', '入院慰謝料', '入通院慰謝料', '傷害慰謝料', '後遺障害慰謝料', '死亡慰謝料'];
 export const VEHICLE_TYPES = ['普通乗用自動車', '普通貨物自動車', '大型乗用自動車', '大型貨物自動車', '普通自動二輪車', '小型自動二輪車', '原動機付自転車', '自転車', '電動アシスト付き自転車', '歩行者'];
+export const TRANSPORT_METHODS = ['公共交通機関', '自家用車'];
 export const LIABILITY_BASES = ['民法７０９条', '民法７１５条', '自賠法３条', 'その他'];
 
 export function emptyCase() {
@@ -73,7 +74,10 @@ export function computeDetail(detail, kase, base) {
   const bills = detail.bills.reduce((s, b) => s + n(b.amount), 0);
   const transportRows = detail.transport.map((t) => {
     const d = t.days !== '' && t.days !== undefined ? n(t.days) : (vd.get(t.hospital || '')?.outDays || 0);
-    return { ...t, daysUsed: d, amount: Math.floor(n(t.oneWay) * 2 * d) };
+    // 片道の額：公共交通機関は運賃、自家用車は 片道の距離（km） × 1km あたりの額（ガソリン代等）
+    const car = t.method === '自家用車';
+    const oneWayCost = car ? n(t.km) * n(t.perKm) : n(t.oneWay);
+    return { ...t, car, oneWayCost, daysUsed: d, amount: Math.floor(oneWayCost * 2 * d) };
   });
   const transport = transportRows.reduce((s, t) => s + t.amount, 0);
   const inDaysTotal = [...vd.values()].reduce((s, e) => s + e.inDays, 0);
