@@ -3,7 +3,7 @@
 // 金額は値で書く（アプリの計算結果と一致させる）。DOM を使わないので、テストからも読める。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
-import { computeDetail } from './detail.mjs';
+import { computeDetail, mergeDamages } from './detail.mjs';
 import { shubunText, COMPARABLE } from './model.mjs';
 import { shortLabel, formulaText } from './charts.mjs';
 import { pct, wareki } from './format.mjs';
@@ -26,12 +26,12 @@ const SEC_ORDER = ['積極損害', '消極損害', '慰謝料'];
 // 損害項目の行：{ sec, label, amount, detail, evidence, corr }
 export function damageItems(state, view) {
   const d = state.detail;
-  if (!d.enabled) {
-    return state.damages.filter((x) => num(x.amount)).map((x) => {
-      const [sec, corr] = GROUP_CORR[x.group] || ['積極損害', 'その他積極損害'];
-      return { sec, label: x.label || GROUPS[x.group], amount: num(x.amount), detail: '', evidence: '', corr: KS + corr };
-    }).sort((a, b) => SEC_ORDER.indexOf(a.sec) - SEC_ORDER.indexOf(b.sec));
-  }
+  const simpleItems = (list, detail = '') => list.filter((x) => num(x.amount)).map((x) => {
+    const [sec, corr] = GROUP_CORR[x.group] || ['積極損害', 'その他積極損害'];
+    return { sec, label: x.label || GROUPS[x.group], amount: num(x.amount), detail, evidence: '', corr: KS + corr };
+  });
+  const bySec = (list) => list.map((x, i) => [x, i]).sort((a, b) => SEC_ORDER.indexOf(a[0].sec) - SEC_ORDER.indexOf(b[0].sec) || a[1] - b[1]).map(([x]) => x);
+  if (!d.enabled) return bySec(simpleItems(state.damages));
   const c = computeDetail(d, state.case, { accidentDate: state.basic.accidentDate, rate: view.input.rate });
   const out = [];
   const add = (sec, label, amount, detail, evidence, corr) => { if (amount) out.push({ sec, label, amount, detail: detail || '', evidence: evidence || '', corr: KS + corr }); };
@@ -50,7 +50,9 @@ export function damageItems(state, view) {
   add('消極損害', '逸失利益', c.items.ippitsu, [d.ippitsu.reason, id.join(' ＋ ')].filter(Boolean).join('。'), d.ippitsu.evidence, '逸失利益');
   for (const r of d.otherPassive) add('消極損害', r.label || 'その他消極損害', num(r.amount), r.reason, r.evidence, 'その他消極損害');
   for (const r of d.solatium) add('慰謝料', r.kind || '慰謝料', num(r.amount), r.reason, r.evidence, '慰謝料');
-  return out;
+  // 詳しい入力がない費目は、費目ごとの金額を使う
+  const m = mergeDamages(d, state.damages, state.case, { accidentDate: state.basic.accidentDate, rate: view.input.rate });
+  return bySec([...out, ...simpleItems(m.simple, '費目ごとの金額の入力による')]);
 }
 
 // 支払ごとの処理の行（画面の「支払ごとの処理」と同じ考え方）

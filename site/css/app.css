@@ -118,6 +118,8 @@ table.rows.grid td.n { text-align: right; white-space: nowrap; }
 .inl { display: flex; gap: 4px; align-items: center; }
 .inl input { width: 6em; min-width: 4em; }
 output.calc { display: inline-block; font-variant-numeric: tabular-nums; color: var(--navy); font-weight: 600; white-space: nowrap; }
+tr.unused input, tr.unused select { color: var(--sub); text-decoration: line-through; }
+.tag { display: block; font-size: 11px; color: #8a5a00; margin-top: 2px; }
 h3.sub { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
 .msg.ok { background: #e6f2ea; color: #1f6b41; border: 1px solid #9fd0b2; }
 button[disabled] { opacity: .5; cursor: not-allowed; }
