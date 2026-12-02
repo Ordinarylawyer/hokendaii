@@ -417,6 +417,7 @@ function secKyotsuTop() {
   </section>`;
 }
 
+const COURTS_TERMS = 'https://www.courts.go.jp/outline/index.html';
 const KYOTSU_PAGE = 'https://www.courts.go.jp/saiban/syosiki/syosiki_minzi_sosyou_koutu/index.html';
 let template = null;          // { name, buf, stored, savedAt } 使う共通書式
 let rememberTemplate = true;   // 読み込ませた空の共通書式を、このブラウザに覚えておくか
@@ -433,7 +434,8 @@ function secKyotsu() {
   </section>
   <section class="card">
     <h2>共通書式に書き出す</h2>
-    <p class="hint">共通書式（東京地裁・大阪地裁などが公表している「訴状（損害賠償（交通事故による物損・人損））別紙一覧表（共通書式）」の Excel）に、入れた内容を書き込みます。このアプリは共通書式を同梱していません。裁判所ウェブサイトの<a href="${KYOTSU_PAGE}" target="_blank" rel="noopener noreferrer">「民事訴訟（交通事件）で使う書式」</a>からダウンロードした Excel（R8.5.14版で確かめています）を、ここで読み込ませてください。読み込んだファイルは、このブラウザの中だけで扱います。</p>
+    <p class="hint">共通書式（東京地裁・大阪地裁などが公表している「訴状（損害賠償（交通事故による物損・人損））別紙一覧表（共通書式）」の Excel）に、入れた内容を書き込みます。裁判所ウェブサイトの<a href="${KYOTSU_PAGE}" target="_blank" rel="noopener noreferrer">「民事訴訟（交通事件）で使う書式」</a>からダウンロードした Excel（R8.5.14版で確かめています）を、ここで読み込ませてください。読み込んだファイルは、このブラウザの中だけで扱います。</p>
+    <div class="msg info"><strong>共通書式を読み込ませていただく理由</strong>：裁判所ウェブサイトの掲載情報は著作権の保護の対象で、著作権法上認められている利用のほかはできず、裁判所に無断で改変することもできないとされています（<a href="${COURTS_TERMS}" target="_blank" rel="noopener noreferrer">裁判所ウェブサイト「このサイトについて」</a>）。共通書式をこのアプリに入れて配ったり、アプリの側で書き換えた共通書式を配ったりすることは、この範囲を超えるおそれがあるので、このアプリは共通書式を同梱していません。お手数ですが、利用される方ご自身でダウンロードした共通書式を、一度読み込ませてください。下の「このブラウザに覚えておく」を選んでおけば、次からは読み込ませなくても使えます。共通書式がなくても、上の「損害額一覧表（このアプリの書式）」は保存できます。</div>
     ${template ? `<p class="msg ok">${template.stored ? `このブラウザに覚えている共通書式を使います：${esc(template.name)}（${esc(template.savedAt)} に読み込み）` : `読み込んだ共通書式を使います：${esc(template.name)}（このページを開いている間だけ）`}</p>` : '<p class="hint">まだ共通書式を読み込んでいません。</p>'}
     <label>${template ? '別の共通書式を読み込む' : '共通書式（.xlsx）を読み込む'}<input type="file" id="kyotsu-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
     ${templateStoreAvailable() ? `<label class="check"><input type="checkbox" id="kyotsu-remember"${rememberTemplate ? ' checked' : ''}> 読み込ませた共通書式をこのブラウザに覚えておき、次からは読み込ませなくても使う（入力欄が空の共通書式だけを覚えます。入力した事件の情報は保存しません）</label>` : ''}
