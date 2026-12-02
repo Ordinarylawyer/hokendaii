@@ -1,6 +1,7 @@
 // 入力を外に出さないための約束を確かめる
 // - CSP で外部との通信を禁止している
 // - 通信・保存の API を使っていない（fetch・XMLHttpRequest・WebSocket・sendBeacon・localStorage・sessionStorage・indexedDB・cookie）
+//   例外：site/js/app/store.mjs だけは、空の共通書式（ひな形）を覚えるために IndexedDB を使う。入力した事件の情報は保存しない
 // - 外部の URL からスクリプト・スタイルを読んでいない
 // - style 属性を使っていない（CSP で禁止しているため、使うと表示が崩れる）
 import assert from 'node:assert/strict';
@@ -29,11 +30,22 @@ t('外部のスクリプト・スタイルを読まない', () => {
   assert.doesNotMatch(html, /<(script|link)[^>]+(src|href)="https?:/);
   for (const f of jsFiles) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\bimport\s*\(|from\s+['"]https?:/, path.relative(root, f));
 });
+const STORE = path.join(root, 'site/js/app/store.mjs');
 t('通信・保存の API を使わない', () => {
   for (const f of jsFiles) {
     const src = fs.readFileSync(f, 'utf8');
-    assert.doesNotMatch(src, /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|eval|Function\()\b/, path.relative(root, f));
+    const banned = f === STORE ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|document\.cookie|eval|Function\()\b/ : /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|eval|Function\()\b/;
+    assert.doesNotMatch(src, banned, path.relative(root, f));
   }
+});
+t('ブラウザに覚えるのは空の共通書式だけ', () => {
+  const store = fs.readFileSync(STORE, 'utf8');
+  assert.doesNotMatch(store, /\bimport\b/, 'store.mjs は入力（state）を読まない');
+  const main = fs.readFileSync(path.join(root, 'site/js/app/main.mjs'), 'utf8');
+  const calls = main.match(/saveTemplate\([^)]*\)/g) || [];
+  assert.deepEqual(calls, ['saveTemplate(f.name, buf)'], 'saveTemplate は読み込ませたファイルを保存する 1 か所だけ');
+  assert.match(main, /if \(c\.blank\) \{ await saveTemplate\(f\.name, buf\)/, '入力欄が空のときだけ保存する');
+  for (const f of jsFiles) if (f !== STORE && !f.endsWith('main.mjs')) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /store\.mjs/, path.relative(root, f));
 });
 t('style 属性を使わない', () => {
   for (const f of [path.join(root, 'site/index.html'), ...jsFiles]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\sstyle="/, path.relative(root, f));

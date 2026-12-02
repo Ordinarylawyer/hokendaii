@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
-import { buildWrites } from '../site/js/app/kyotsu.mjs';
+import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
 import { setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { run, stateFromExample } from '../site/js/app/model.mjs';
@@ -96,6 +96,13 @@ if (fs.existsSync(TEMPLATE)) {
     assert.match(await zip.file('xl/workbook.xml').async('string'), /fullCalcOnLoad="1"/);
     const all = (await Promise.all(Object.keys(zip.files).filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/.test(p)).map((p) => zip.file(p).async('string')))).join('');
     assert.match(all, /<c r="F60"[^>]*><v>-563949<\/v><\/c>/);
+    // 空の共通書式は覚えてよい。書き込んだものは覚えない
+    const blank = await checkTemplate(JSZip, fs.readFileSync(TEMPLATE));
+    assert.ok(blank.ok && blank.blank, JSON.stringify(blank));
+    const filled = await checkTemplate(JSZip, out);
+    assert.ok(filled.ok && !filled.blank && filled.filled.includes('治療費等集計表!H8'));
+    const fake = await JSZip.loadAsync(fs.readFileSync(TEMPLATE)); fake.file('xl/workbook.xml', (await fake.file('xl/workbook.xml').async('string')).replace('name="事案の概要"', 'name="別"'));
+    assert.equal((await checkTemplate(JSZip, await fake.generateAsync({ type: 'uint8array' }))).ok, false);
     await assert.rejects(fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), { 存在しないシート: [{ cell: 'A1', value: 1 }] }), /シートが見つかりません/);
   });
 } else console.log('  --   tests/local/kyotsu.xlsx がないので、実物の共通書式への書き込みは確かめていません');
