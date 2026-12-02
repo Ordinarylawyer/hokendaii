@@ -1,7 +1,7 @@
 // 共通書式（交通損害賠償事件の共通書式。裁判所公表、令和8年5月14日版）への書き出し。
 // 入力から「どのシートのどのセルに何を書くか」を作る。共通書式そのものは同梱しない（利用者が読み込ませる）。
-import { BENEFITS } from '../engine/engine.mjs';
-import { computeDetail, MAX } from './detail.mjs';
+import { BENEFITS, GROUPS } from '../engine/engine.mjs';
+import { computeDetail, mergeDamages, MAX } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
 
 export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表' };
@@ -158,31 +158,42 @@ export function buildWrites(state, view, opts) {
       if (num(p.livingRate) !== null) D(`${S.amount}${r + 2}`, num(p.livingRate) / 100);
       if (num(p.endAge) !== null) D(`${S.amount}${r + 4}`, num(p.endAge));
     });
-  } else {
-    // 簡単な入力（費目ごとの金額だけ）のときは、費目に対応する行へ金額を直接書く（治療費・休業損害・逸失利益は共通書式の式を上書きする）
-    const ds = state.damages.filter((x) => num(x.amount));
+  }
+  // 費目ごとの金額を、費目に対応する行へ直接書く（治療費・休業損害・逸失利益は共通書式の式を上書きする）。
+  // off は、同じ欄で詳しい入力が使っている行数（その下の空き行から書く）
+  const writeSimple = (ds, off = {}) => {
     const one = (row, list) => {
       if (!list.length) return;
-      D(`${S.amount}${row}`, list.reduce((s, x) => s + num(x.amount), 0));
+      D(`${S.amount}${row}`, list.reduce((t, x) => t + num(x.amount), 0));
       const t = list.map((x) => x.label).filter(Boolean).join('、');
       if (t) D(`${S.reason}${row}`, t);
     };
-    const many = (first, max, list, label) => {
-      list.slice(0, max).forEach((x, i) => {
-        D(`E${first + i}`, x.label || label);
-        D(`${S.amount}${first + i}`, num(x.amount));
+    const many = (first, max, list, label, used = 0) => {
+      list.slice(0, Math.max(0, max - used)).forEach((x, i) => {
+        D(`E${first + used + i}`, x.label || label);
+        D(`${S.amount}${first + used + i}`, num(x.amount));
       });
-      if (list.length > max) notes.push(`「${label}」の行が共通書式の空き行より多いため、${max + 1} 件目以降は書き込んでいません。`);
+      if (list.length > max - used) notes.push(`「${label}」の行が共通書式の空き行より多いため、書き込めなかった行があります。`);
     };
     const g = (k) => ds.filter((x) => x.group === k);
     one(7, g('medical'));
-    many(12, MAX.medicalOther, g('medical_other'), 'その他の療養費');
-    many(22, MAX.care, g('care'), '介護費');
-    many(31, MAX.otherActive, [...g('funeral'), ...g('other')], 'その他積極損害');
+    many(12, MAX.medicalOther, g('medical_other'), 'その他の療養費', off.medicalOther);
+    many(22, MAX.care, g('care'), '介護費', off.care);
+    many(31, MAX.otherActive, [...g('funeral'), ...g('other')], 'その他積極損害', off.otherActive);
     one(37, g('kyugyo'));
     one(38, g('ippitsu'));
-    many(39, MAX.otherPassive, g('negative'), 'その他消極損害');
-    many(44, MAX.solatium, g('solatium'), '慰謝料');
+    many(39, MAX.otherPassive, g('negative'), 'その他消極損害', off.otherPassive);
+    many(44, MAX.solatium, g('solatium'), '慰謝料', off.solatium);
+  };
+  if (d.enabled) {
+    // 詳しい入力がない費目は、費目ごとの金額を書く
+    const m = mergeDamages(d, state.damages, k, { accidentDate: b.accidentDate, rate: view.input.rate });
+    if (m.simple.length) {
+      writeSimple(m.simple, { medicalOther: d.medicalOther.length, care: d.care.length, otherActive: d.otherActive.length, otherPassive: d.otherPassive.length, solatium: d.solatium.length });
+      notes.push(`共通書式に沿った入力がない費目（${[...new Set(m.simple.map((x) => GROUPS[x.group]))].join('、')}）は、「費目ごとの金額」の入力を書き込みました。`);
+    }
+  } else {
+    writeSimple(state.damages.filter((x) => num(x.amount)));
     notes.push('損害は「費目ごとの金額」の入力から書き込みました。治療費等集計表・休業損害計算欄・逸失利益算定欄は使っていません（詳しく書き込むときは、「計算」の画面の「損害額の入れ方」で「共通書式に沿った入力から計算する」を選んでください）。');
   }
 

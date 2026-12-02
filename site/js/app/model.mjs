@@ -3,7 +3,8 @@ import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTI
 import { DATA } from '../data.mjs';
 import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
-import { emptyCase, emptyDetail, toDamages } from './detail.mjs';
+import { emptyCase, emptyDetail, mergeDamages } from './detail.mjs';
+import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 
 export const VERSION = 1;
 
@@ -30,9 +31,15 @@ export function emptyState() {
 }
 
 // 損害額：詳しい入力（共通書式に沿った入力）を使うときは、そこから費目ごとの額を作る
+// 計算に使う損害。共通書式に沿った入力を使うときは、費目ごとに、詳しい入力があればそれを、
+// なければ「費目ごとの金額」の入力を使う（mergeDamages）
+export function mergedOf(state) {
+  return mergeDamages(state.detail, state.damages, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
+}
 export function damagesOf(state) {
   if (!state.detail?.enabled) return state.damages;
-  return toDamages(state.detail, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
+  const m = mergedOf(state);
+  return [...m.detail, ...m.simple];
 }
 
 function pick(o, keys) { return Object.fromEntries(keys.map((k) => [k, o[k]])); }
@@ -314,6 +321,12 @@ export function stateFromExample(ex) {
   s.payments = JSON.parse(JSON.stringify(e.payments));
   if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
   if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };
+  // 架空の設例には、共通書式に沿った入力を付けてある（費目ごとの合計は「費目ごとの金額」と同じ）
+  const extra = EXAMPLE_DETAILS[ex.id];
+  if (extra) {
+    s.case = { ...s.case, ...JSON.parse(JSON.stringify(extra.case || {})) };
+    s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(extra.detail || {})), enabled: true };
+  }
   return normalize(s);
 }
 

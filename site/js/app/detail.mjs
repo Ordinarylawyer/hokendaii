@@ -134,3 +134,13 @@ export function toDamages(detail, kase, base) {
   for (const r of detail.solatium) add('solatium', r.kind || '慰謝料', n(r.amount));
   return out;
 }
+
+// 共通書式に沿った入力を使うとき、費目（GROUPS）ごとに、詳しい入力があればそれを使い、
+// 詳しい入力がない費目は「費目ごとの金額」の入力を使う。
+// 返り値：{ detail: 詳しい入力から出した損害, simple: 費目ごとの金額のうち使うもの, unused: 詳しい入力があるので使わないもの }
+export function mergeDamages(detail, damages, kase, base) {
+  const fromDetail = toDamages(detail, kase, base);
+  const covered = new Set(fromDetail.map((x) => x.group));
+  const rows = (damages || []).filter((x) => n(x.amount));
+  return { detail: fromDetail, simple: rows.filter((x) => !covered.has(x.group)), unused: rows.filter((x) => covered.has(x.group)), covered };
+}

@@ -7,7 +7,8 @@ import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
 import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
 import { buildWorkbook, setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
-import { run, stateFromExample } from '../site/js/app/model.mjs';
+import { run, stateFromExample, mergedOf } from '../site/js/app/model.mjs';
+import * as EX_DETAILS from '../site/js/app/examples-detail.mjs';
 import { JSZip } from './jszip.mjs';
 
 let pass = 0, fail = 0;
@@ -64,6 +65,7 @@ await t('共通書式への書き込み：備考を書かない・上書きし�
 
 await t('簡単な入力（費目ごとの金額）からの書き込み', () => {
   const s = stateFromExample(EXAMPLES.find((e) => e.id === 'fictional'));
+  s.detail.enabled = false;
   const w = buildWrites(s, run(s), { side: 'plaintiff', override: true, writeCase: false });
   const D = cellsOf(w, '損害額一覧表');
   const total = s.damages.reduce((x, d) => x + Number(d.amount), 0);
@@ -102,6 +104,43 @@ await t('独自の一覧表：金額が計算結果と一致し、Excel とし�
   }
   const s = ex(), v = run(s);
   assert.deepEqual(buildListSheets(s, v).map((x) => x.name), ['損害額一覧', '治療費等の明細', '計算の明細']);
+});
+
+await t('共通書式に沿った入力がない費目は、費目ごとの金額を使う', () => {
+  const s = ex();
+  s.damages = [
+    { group: 'medical', label: '治療費（概算）', amount: '999' },          // 詳しい入力があるので使わない
+    { group: 'care', label: '将来介護費', amount: '50,000' },              // 詳しい入力がないので使う
+    { group: 'other', label: '車椅子', amount: '20000' },
+  ];
+  const v = run(s);
+  assert.equal(v.r.damageTotal, 6420632 + 50000 + 20000);
+  const D = cellsOf(buildWrites(s, v, { side: 'plaintiff', override: true, writeCase: false }), '損害額一覧表');
+  assert.equal(D.F22, 50000); assert.equal(D.E22, '将来介護費');
+  assert.equal(D.F31, 20000);
+  assert.ok(!('F7' in D));                                               // 治療費は集計表の式に任せる（999 は書かない）
+  const items = damageItems(s, v);
+  assert.equal(items.reduce((x, i) => x + i.amount, 0), v.r.damageTotal);
+  assert.ok(items.some((i) => i.label === '将来介護費') && !items.some((i) => i.amount === 999));
+  // 詳しい入力を使わないときは、費目ごとの金額だけ
+  s.detail.enabled = false;
+  assert.equal(run(s).r.damageTotal, 999 + 50000 + 20000);
+});
+
+await t('架空の設例の共通書式に沿った入力は、費目ごとの合計が「費目ごとの金額」と同じ', () => {
+  const { EXAMPLE_DETAILS } = EX_DETAILS;
+  for (const id of Object.keys(EXAMPLE_DETAILS)) {
+    const s = stateFromExample(EXAMPLES.find((e) => e.id === id));
+    assert.ok(s.detail.enabled, id);
+    const m = mergedOf(s);
+    const sum = (list) => { const o = {}; for (const x of list) o[x.group] = (o[x.group] || 0) + Number(x.amount); return o; };
+    const simple = sum(s.damages.filter((x) => Number(x.amount)));
+    const used = sum([...m.detail, ...m.simple]);
+    assert.deepEqual(used, simple, id);
+    assert.equal(m.unused.length + m.simple.length, s.damages.filter((x) => Number(x.amount)).length, id);
+    const v = run(s); s.detail.enabled = false;
+    assert.equal(run(s).r.principal, v.r.principal, id);
+  }
 });
 
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);

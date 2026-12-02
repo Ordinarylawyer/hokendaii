@@ -2,7 +2,7 @@
 // 入力はこのページの変数の中だけで扱う。通信・ブラウザへの保存はしない。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
-import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, damagesOf } from './model.mjs';
+import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS } from './detail.mjs';
 import { buildWrites, SIDES, checkTemplate } from './kyotsu.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -197,7 +197,7 @@ function secCase() {
 }
 
 // 損害額をどこから取るか（費目ごとの金額 ／ 共通書式に沿った入力）
-const sourceSelect = () => `<label>損害額の入れ方<select data-path="detail.enabled" data-bool="1" data-rerender="1">${opt('false', '費目ごとの金額を入れる', String(!!state.detail.enabled))}${opt('true', '共通書式に沿った入力から計算する（「共通書式に沿った入力・書き出し」の画面）', String(!!state.detail.enabled))}</select></label>`;
+const sourceSelect = () => `<label>損害額の入れ方<select data-path="detail.enabled" data-bool="1" data-rerender="1">${opt('false', '費目ごとの金額だけを使う', String(!!state.detail.enabled))}${opt('true', '共通書式に沿った入力を使う（入力のない費目は費目ごとの金額）', String(!!state.detail.enabled))}</select></label>`;
 
 function secBills() {
   const d = state.detail;
@@ -229,27 +229,24 @@ const itemRows = (list, add, labelCol) => rowsTable(list, [
 
 function secDamages() {
   const d = state.detail;
-  if (d.enabled) {
-    const list = damagesOf(state);
-    return `<section class="card">
-    <h2>損害（費目ごと・裁判基準）</h2>
-    ${sourceSelect()}
-    ${list.length ? `<table class="list"><thead><tr><th>費目</th><th>内訳</th><th>金額</th></tr></thead><tbody>${list.map((x) => `<tr><td>${esc(GROUPS[x.group])}</td><td>${esc(x.label)}</td><td class="num">${yen(Number(x.amount))}</td></tr>`).join('')}<tr class="total"><th colspan="2">合計</th><td class="num">${yen(list.reduce((t, x) => t + Number(x.amount), 0))}</td></tr></tbody></table>` : '<p class="hint">まだ入力がありません。</p>'}
-    <p><button type="button" class="btn" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>
-    <p class="hint">「共通書式に沿った入力・書き出し」の画面で入れた治療費等・損害項目から計算しています（入院雑費・通院交通費・休業損害・逸失利益は共通書式と同じ式）。弁護士費用は下の「計算方法」で計算します。物損は扱いません。</p>
-  </section>`;
-  }
+  const m = d.enabled ? mergedOf(state) : null;
+  const unusedGroups = m ? m.covered : new Set();
+  const used = m ? [...m.detail.map((x) => ({ ...x, src: '共通書式に沿った入力' })), ...m.simple.map((x) => ({ ...x, src: '費目ごとの金額' }))] : [];
   return `<section class="card">
     <h2>損害（費目ごと・裁判基準）</h2>
     ${sourceSelect()}
+    ${d.enabled ? '<p class="hint">費目ごとに、「共通書式に沿った入力・書き出し」の画面に入力があればそれを使い、なければ下の表の金額を使います。</p>' : ''}
     <table class="rows simple"><thead><tr><th>費目</th><th>内訳のメモ</th><th>金額（円）</th><th></th></tr></thead><tbody>
-    ${state.damages.map((x, i) => `<tr>
-      <td><select data-path="damages.${i}.group" aria-label="費目">${Object.entries(GROUPS).map(([k, v]) => opt(k, v, x.group)).join('')}</select></td>
+    ${state.damages.map((x, i) => `<tr${unusedGroups.has(x.group) ? ' class="unused"' : ''}>
+      <td><select data-path="damages.${i}.group" aria-label="費目" data-rerender="1">${Object.entries(GROUPS).map(([k, v]) => opt(k, v, x.group)).join('')}</select>${unusedGroups.has(x.group) ? '<span class="tag">共通書式の入力を使うため、この行は使いません</span>' : ''}</td>
       <td><input data-path="damages.${i}.label" value="${esc(x.label)}" aria-label="内訳のメモ"></td>
       <td><input data-path="damages.${i}.amount" inputmode="numeric" class="num" value="${esc(x.amount)}" aria-label="金額"></td>
       <td><button class="x" data-act="delDamage" data-i="${i}" aria-label="この行を消す">×</button></td></tr>`).join('')}
     </tbody></table>
     <button class="btn" data-act="addDamage">＋ 費目を足す</button>
+    ${d.enabled ? `<h3 class="sub">計算に使う損害</h3>
+    ${used.length ? `<table class="list"><thead><tr><th>費目</th><th>内訳</th><th>入力元</th><th>金額</th></tr></thead><tbody>${used.map((x) => `<tr><td>${esc(GROUPS[x.group])}</td><td>${esc(x.label)}</td><td class="sm">${esc(x.src)}</td><td class="num">${yen(num(x.amount))}</td></tr>`).join('')}<tr class="total"><th colspan="3">合計</th><td class="num">${yen(used.reduce((t, x) => t + num(x.amount), 0))}</td></tr></tbody></table>` : '<p class="hint">まだ入力がありません。</p>'}
+    <p><button type="button" class="btn light2" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>` : ''}
     <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は扱いません。</p>
   </section>`;
 }
@@ -405,7 +402,7 @@ function secKyotsuTop() {
     <h2>共通書式に沿った入力・書き出し</h2>
     <p class="hint">裁判所が公表している共通書式（交通事故訴訟の「事案の概要」「損害額一覧表」「治療費等集計表」）と同じ項目で入れ、共通書式の Excel に書き出します。事故日・過失割合・素因減額・既払金・論点の案は「計算」の画面で入れます。</p>
     <nav class="jump"><a href="#k-case">事案の概要</a><a href="#k-bills">治療費等</a><a href="#k-active">積極損害</a><a href="#k-passive">休業損害・逸失利益</a><a href="#k-solatium">慰謝料</a><a href="#k-export">一覧表・共通書式の保存</a></nav>
-    ${on ? '<p class="msg ok">ここで入れた損害を計算に使っています。</p>' : '<div class="msg warn">ここで入れた損害は、まだ計算に使っていません（計算は「費目ごとの金額」によっています）。<p><button type="button" class="btn" data-act="useDetail">ここで入れた損害を計算に使う</button></p></div>'}
+    ${on ? '<p class="msg ok">ここで入れた損害を計算に使っています。ここに入力がない費目は、「計算」の画面の「費目ごとの金額」を使います。</p>' : '<div class="msg warn">ここで入れた損害は、まだ計算に使っていません（計算は「計算」の画面の「費目ごとの金額」によっています）。<p><button type="button" class="btn" data-act="useDetail">ここで入れた損害を計算に使う</button></p></div>'}
   </section>`;
 }
 
