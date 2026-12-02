@@ -48,7 +48,8 @@ t('ブラウザに覚えるのは空の共通書式だけ', () => {
   for (const f of jsFiles) if (f !== STORE && !f.endsWith('main.mjs')) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /store\.mjs/, path.relative(root, f));
 });
 t('style 属性を使わない', () => {
-  for (const f of [path.join(root, 'site/index.html'), ...jsFiles]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\sstyle="/, path.relative(root, f));
+  // xlsx.mjs は Excel の XML（罫線の style="thin" など）を書くので除く
+  for (const f of [path.join(root, 'site/index.html'), ...jsFiles.filter((x) => !x.endsWith(`${path.sep}xlsx.mjs`))]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\sstyle="/, path.relative(root, f));
 });
 t('X 等に貼ったときのカード（OGP）', () => {
   const meta = (attr, name) => { const m = html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`)); return m ? m[1] : null; };

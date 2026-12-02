@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
 import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
-import { setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
+import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
+import { buildWorkbook, setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { run, stateFromExample } from '../site/js/app/model.mjs';
 import { JSZip } from './jszip.mjs';
@@ -83,6 +84,24 @@ await t('xlsx：共有数式の親セルを上書きしても子セルの式が�
   const x2 = '<worksheet><sheetData><row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="3">IF(B1&lt;0,"&amp;lt;",B1)</f></c></row><row r="2"><c r="A2"><f t="shared" si="3"/></c></row></sheetData></worksheet>';
   assert.match(setCells(x2, [{ cell: 'A1', value: 1 }]), /<c r="A2"><f>IF\(B2&lt;0,&quot;&amp;lt;&quot;,B2\)<\/f>/);
   assert.equal(dropCachedValues('<c r="A1" t="str"><f>B1</f><v>x</v></c><c r="A2"><v>3</v></c>'), '<c r="A1"><f>B1</f></c><c r="A2"><v>3</v></c>');
+});
+
+await t('独自の一覧表：金額が計算結果と一致し、Excel として組み立てられる', async () => {
+  for (const id of ['kyotsu-detail', 'fictional', 'R05-10-16']) {
+    const s = stateFromExample(EXAMPLES.find((e) => e.id === id)), v = run(s);
+    const items = damageItems(s, v);
+    assert.equal(items.reduce((x, i) => x + i.amount, 0), v.r.damageTotal, id);
+    const sheets = buildListSheets(s, v, { today: '2026-12-02' });
+    const cells = sheets[0].rows.flat().filter(Boolean);
+    const has = (n) => cells.some((c) => c.v === n);
+    assert.ok(has(v.r.damageTotal) && has(v.r.principal) && has(v.r.afterNegligence), id);
+    assert.ok(!cells.some((c) => typeof c.v === 'string' && /undefined|NaN/.test(c.v)), `${id}: undefined/NaN`);
+    const zip = await JSZip.loadAsync(await buildWorkbook(JSZip, sheets));
+    assert.equal(Object.keys(zip.files).filter((p) => /worksheets\/sheet\d+\.xml$/.test(p)).length, sheets.length);
+    for (const p of Object.keys(zip.files).filter((x) => x.endsWith('.xml'))) assert.doesNotMatch(await zip.file(p).async('string'), /<f>/, '数式を入れない');
+  }
+  const s = ex(), v = run(s);
+  assert.deepEqual(buildListSheets(s, v).map((x) => x.name), ['損害額一覧', '治療費等の明細', '計算の明細']);
 });
 
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);
