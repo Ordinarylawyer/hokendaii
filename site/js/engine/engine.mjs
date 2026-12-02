@@ -89,7 +89,7 @@ export const BENEFITS = {
 };
 
 export const DEFAULT_OPTIONS = {
-  U1: 'A', U2: 'A', U6: 'A', U9: 'A', U10: 'A',
+  U1: 'A', U2: 'A', U6: 'A', U9: 'A', U10: 'B',
   application: 'legal',        // 自賠責・任意保険：legal（法定充当）/ principal_plus_interest / principal_waive
   dayCount: 'days_excl',
   attorneyRate: 0,             // 弁護士費用＝最終の元本残額 × 率（0 なら計上しない）
