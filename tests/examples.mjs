@@ -4,8 +4,8 @@ import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
 import { shubunText, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
-// 架空の設例の期待値（手計算で確かめた値）
-const FICTIONAL = { afterNegligence: 12120000, interestPaid: 357497, principal: 5297497, unpaidInterest: 185484, attorney: 529749 };
+// 架空の設例の期待値（手計算で確かめた値。U10 は初期値の案B：療養給付は治療費と通院交通費等の療養関連費から引く）
+const FICTIONAL = { afterNegligence: 12120000, interestPaid: 352747, principal: 5172747, unpaidInterest: 181117, attorney: 517274 };
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  NG  ', name); console.log(e.message); } };
