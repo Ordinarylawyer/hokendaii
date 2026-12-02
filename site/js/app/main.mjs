@@ -6,7 +6,8 @@ import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart,
 import { computeDetail, visitDays, MAX, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS } from './detail.mjs';
 import { buildWrites, SIDES, checkTemplate } from './kyotsu.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
-import { fillWorkbook } from './xlsx.mjs';
+import { fillWorkbook, buildWorkbook } from './xlsx.mjs';
+import { buildListSheets } from './sheet.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
@@ -100,7 +101,7 @@ function renderForm() {
   document.querySelector('.layout').classList.toggle('wide', screen === 'kyotsu');
   const nav = `<nav class="tabs" role="tablist" aria-label="画面">${SCREENS.map(([k, l]) => `<button type="button" role="tab" data-act="screen" data-screen="${k}" aria-selected="${k === screen}">${esc(l)}</button>`).join('')}</nav>`;
   const body = screen === 'main'
-    ? secExample() + secBasic() + secDamages() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery()
+    ? secExample() + secBasic() + secDamages() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
     : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secKyotsu();
   $('#form').innerHTML = nav + body;
   updateCalc();
@@ -389,12 +390,21 @@ function secRecovery() {
   </section>`;
 }
 
+function secListMain() {
+  return `<section class="card">
+    <h2>損害額一覧表を保存する</h2>
+    <p class="hint">入力と計算の結果を、このアプリ独自の体裁の一覧表（Excel）で保存します。項目と並びは裁判所公表の共通書式に合わせています。共通書式そのものに書き込むときは「共通書式に沿った入力・書き出し」の画面を使います。</p>
+    <p><button type="button" class="btn" data-act="listExport">一覧表を保存する</button></p>
+    <div id="list-msg"></div>
+  </section>`;
+}
+
 function secKyotsuTop() {
   const on = state.detail.enabled;
   return `<section class="card">
     <h2>共通書式に沿った入力・書き出し</h2>
     <p class="hint">裁判所が公表している共通書式（交通事故訴訟の「事案の概要」「損害額一覧表」「治療費等集計表」）と同じ項目で入れ、共通書式の Excel に書き出します。事故日・過失割合・素因減額・既払金・論点の案は「計算」の画面で入れます。</p>
-    <nav class="jump"><a href="#k-case">事案の概要</a><a href="#k-bills">治療費等</a><a href="#k-active">積極損害</a><a href="#k-passive">休業損害・逸失利益</a><a href="#k-solatium">慰謝料</a><a href="#k-export">書き出し</a></nav>
+    <nav class="jump"><a href="#k-case">事案の概要</a><a href="#k-bills">治療費等</a><a href="#k-active">積極損害</a><a href="#k-passive">休業損害・逸失利益</a><a href="#k-solatium">慰謝料</a><a href="#k-export">一覧表・共通書式の保存</a></nav>
     ${on ? '<p class="msg ok">ここで入れた損害を計算に使っています。</p>' : '<div class="msg warn">ここで入れた損害は、まだ計算に使っていません（計算は「費目ごとの金額」によっています）。<p><button type="button" class="btn" data-act="useDetail">ここで入れた損害を計算に使う</button></p></div>'}
   </section>`;
 }
@@ -408,6 +418,12 @@ let storedTemplate = null;     // このブラウザに覚えている共通書�
 function secKyotsu() {
   const ky = state.kyotsu;
   return `<section class="card" id="k-export">
+    <h2>損害額一覧表（このアプリの書式）を保存する</h2>
+    <p class="hint">共通書式を使わずに、このアプリ独自の体裁の一覧表（Excel）を保存します。項目と並びは共通書式に合わせ、各行に共通書式のどの欄に当たるかを書いています。損害の填補は、選んだ見解による充当（遅延損害金・元本）をそのまま示します。シートは「損害額一覧」「治療費等の明細」（共通書式に沿った入力のとき）「計算の明細」です。</p>
+    <p><button type="button" class="btn" data-act="listExport">一覧表を保存する</button></p>
+    <div id="list-msg"></div>
+  </section>
+  <section class="card">
     <h2>共通書式に書き出す</h2>
     <p class="hint">共通書式（東京地裁・大阪地裁などが公表している「訴状（損害賠償（交通事故による物損・人損））別紙一覧表（共通書式）」の Excel）に、入れた内容を書き込みます。このアプリは共通書式を同梱していません。裁判所ウェブサイトの<a href="${KYOTSU_PAGE}" target="_blank" rel="noopener noreferrer">「民事訴訟（交通事件）で使う書式」</a>からダウンロードした Excel（R8.5.14版で確かめています）を、ここで読み込ませてください。読み込んだファイルは、このブラウザの中だけで扱います。</p>
     ${template ? `<p class="msg ok">${template.stored ? `このブラウザに覚えている共通書式を使います：${esc(template.name)}（${esc(template.savedAt)} に読み込み）` : `読み込んだ共通書式を使います：${esc(template.name)}（このページを開いている間だけ）`}</p>` : '<p class="hint">まだ共通書式を読み込んでいません。</p>'}
@@ -491,6 +507,22 @@ async function onTemplateFile(f) {
     templateMsg = `読み込めませんでした：${err.message}`;
   }
   renderForm(); renderResult();
+}
+
+// アプリ独自の損害額一覧表を保存する
+async function exportList() {
+  const msg = $('#list-msg');
+  const say = (cls, text) => { if (msg) msg.innerHTML = `<div class="msg ${cls}">${esc(text)}</div>`; };
+  try {
+    if (!window.JSZip) return say('err', 'Excel を扱う部品（JSZip）を読み込めませんでした。ページを読み込み直してください。');
+    const v = run(state);
+    if (!v.ok) return say('err', `入力を直してください：${v.errors.join(' ')}`);
+    const out = await buildWorkbook(window.JSZip, buildListSheets(state, v, { today: todayIso() }));
+    downloadBlob(`損害額一覧表_hokendaii_${stamp()}.xlsx`, new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    say('ok', '一覧表を保存しました。');
+  } catch (err) {
+    say('err', `保存できませんでした：${err.message}`);
+  }
 }
 
 async function exportKyotsu() {
@@ -787,6 +819,7 @@ function onClick(e) {
   if (act === 'screen') { screen = btn.dataset.screen; renderForm(); renderResult(); window.scrollTo(0, 0); return; }
   if (act === 'useDetail') { state.detail.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'kyotsuExport') { exportKyotsu(); return; }
+  if (act === 'listExport') { exportList(); return; }
   if (act === 'forgetTemplate') { forgetTemplate().catch(() => {}); storedTemplate = null; if (template?.stored) template = null; templateMsg = ''; renderForm(); return; }
   if (act === 'addRow' || act === 'delRow') {
     const list = getPath(btn.dataset.list);
