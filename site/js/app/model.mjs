@@ -24,7 +24,7 @@ export function emptyState() {
       // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）。
       // 自賠責は options.application（初期値は法定充当）
       applicationNini: 'principal_waive',
-      U11: 'A', U12: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
+      U8: 'A', U11: 'A', U12: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
     case: emptyCase(),
@@ -237,6 +237,45 @@ function compareOptions(state, input, rel) {
     rows.push({ id, title: issue.title, pending: issue.pending, selected: state.options[id], results });
   }
   return rows;
+}
+
+// 原告ごとの請求額（被害者と人身傷害保険会社が共同原告となって加害者に請求する場合）
+//   人傷会社の請求額は、代位の範囲から自賠責からの回収の扱い（U8）を決めた額。弁護士費用は含めない。
+//   遅延損害金の起算日は U11。人傷保険金が複数回払われたときは、裁判基準差額説では後の支払から代位が生じるので、
+//   請求額を後の支払から順に割り当て、支払ごとに起算日を分ける。
+export function plaintiffClaims(view, state) {
+  const { r, input } = view;
+  const victim = shubunText(view);
+  const out = [{ who: '被害者', amount: r.principal + r.attorney + ((input.endDate ? (r.unpaidInterest ?? r.interestArrears) : r.interestArrears)) + r.fixedInterest, text: victim.text, note: victim.note }];
+  const j = r.jinsho;
+  if (!j) return out;
+  const u8 = state.options.U8 === 'B' ? 'B' : 'A';
+  const u11 = state.options.U11 || 'A';
+  const claim = j.insurerClaim[u8];
+  const entries = r.subrogation.filter((s) => s.type === 'jinsho' && s.amount > 0).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.index - a.index));
+  const parts = [];
+  let left = claim;
+  for (const s of entries) {
+    if (left <= 0) break;
+    const a = Math.min(left, s.amount);
+    left -= a;
+    parts.push({ amount: a, payDate: s.date, from: u11 === 'C' ? '' : subrogationStart(u11, s.date, input.accidentDate) });
+  }
+  parts.reverse();
+  // 起算日が同じものはまとめる
+  const merged = [];
+  for (const p of parts) { const m = merged.find((x) => x.from === p.from); if (m) m.amount += p.amount; else merged.push({ ...p }); }
+  const rateText = `年${pct(input.rate).replace('%', '')}パーセント`;
+  let text;
+  if (claim <= 0) text = '請求できる額はありません。';
+  else if (u11 === 'C') text = `${yen(claim)}及びこれに対する訴状送達の日の翌日から支払済みまで${rateText}の割合による金員`;
+  else if (merged.length === 1) text = `${yen(claim)}及び同額に対する${wareki(merged[0].from)}から支払済みまで${rateText}の割合による金員`;
+  else text = `${yen(claim)}及び${merged.map((x) => `うち${yen(x.amount)}に対する${wareki(x.from)}`).join('から、')}から各支払済みまで${rateText}の割合による金員`;
+  out.push({
+    who: '人身傷害保険会社', amount: claim, text, parts: merged, u8, u11,
+    note: `代位の範囲 ${yen(j.subrogationRange)}${j.jibaiRecovered ? `、自賠責からの回収 ${yen(j.jibaiRecovered)}（U8 案${u8}）` : ''}。弁護士費用は含めていません。`,
+  });
+  return out;
 }
 
 // 保険代位による求償請求の遅延損害金の起算日（U11）

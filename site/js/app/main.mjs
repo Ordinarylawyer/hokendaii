@@ -2,7 +2,7 @@
 // 入力はこのページの変数の中だけで扱う。通信・ブラウザへの保存はしない。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
-import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
+import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
@@ -938,6 +938,7 @@ function renderResult() {
     ${input.endDate ? `<div><span>${esc(wareki(input.endDate))}までの未払遅延損害金</span><b>${yen(unpaid)}</b></div>` : ''}
   </div>
   <p class="shubun"><span>被害者の請求額（主文の形）</span>${esc(shubun)}${shubunNote ? `<span>${esc(shubunNote)}</span>` : ''}</p>
+  ${coPlaintiffs(v)}
   ${(() => { const fm = formulaText(r, input); return `<p class="formula"><span>残元本の計算（${fm.steps.after.length ? '給付の一部を減額の前に控除' : '減額してから控除'}）</span><code>${esc(fm.text)}</code>${fm.exact ? '' : '<span class="sm">端数処理・費目拘束の頭打ち・遅延損害金への充当のため、式の値と一致しないことがあります（残元本は計算エンジンの値）。</span>'}</p>`; })()}
   <p class="hint">利率 ${pct(input.rate)}・日数の数え方「${esc(DAYCOUNT[v.opt.dayCount])}」。社会保険給付は元本との間で調整し、不法行為の時に填補されたものとして扱います（最判平成22年9月13日・最大判平成27年3月4日）。</p>
 
@@ -1020,6 +1021,22 @@ function logTable(v) {
       <td class="num">${Number.isFinite(l.principal) ? yen(l.principal) : ''}</td><td class="sm">${esc(note)} ${cases}</td></tr>`;
   });
   return `<div class="scroll"><table class="list"><thead><tr><th>日付</th><th>種類・処理</th><th>支払額</th><th>遅延損害金へ</th><th>元本から</th><th>残元本</th><th>備考・根拠</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+// 被害者と人傷会社が共同原告となって加害者に請求する場合の、原告ごとの請求額
+function coPlaintiffs(v) {
+  if (!v.r.jinsho) return '';
+  const list = plaintiffClaims(v, state);
+  const ins = list[1];
+  const u8 = issueOf('U8'), u11 = issueOf('U11');
+  return `<div class="coplaintiffs">
+    <h3>原告ごとの請求額（被害者と人身傷害保険会社が共同原告となる場合）</h3>
+    <div class="scroll"><table class="list"><thead><tr><th>原告</th><th>請求額</th><th>主文の形</th></tr></thead><tbody>
+    ${list.map((x) => `<tr><th>${esc(x.who)}</th><td class="num">${yen(x.amount)}</td><td>${esc(x.text)}${x.note ? `<br><span class="sm">${esc(x.note)}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${v.r.jinsho.jibaiRecovered ? `<label class="inline">人傷会社の請求額の自賠責回収の扱い（U8）<select data-path="options.U8" data-rerender="1">${Object.entries(u8.options).map(([k, l]) => opt(k, `案${k}：${l}`, state.options.U8)).join('')}</select></label>` : ''}
+    <p class="hint">人傷会社の請求額は、代位の範囲（裁判基準差額説）${v.r.jinsho.jibaiRecovered ? 'から、自賠責から回収した額の扱い（U8）を決めた額' : ''}です。遅延損害金の起算日は U11 の案${esc(ins.u11)}（${esc(u11.options[ins.u11])}）によります（「未解決の論点」で切り替えます）。人傷保険金を何回かに分けて払ったときは、裁判基準差額説では後の支払から代位が生じるので、請求額を後の支払から順に割り当て、支払ごとに起算日を分けています。人傷会社の請求額には弁護士費用を含めていません。</p>
+  </div>`;
 }
 
 function subrogationTable(v) {
@@ -1236,6 +1253,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initPayHints();
   const form = $('#form');
   form.addEventListener('input', onInput);
+  $('#result').addEventListener('change', (e) => { if (e.target.dataset.path) onInput(e); });   // 結果の欄の中の選択（人傷会社の請求額の U8 など）
   form.addEventListener('toggle', (e) => { const w = e.target.dataset?.wage; if (w) { if (e.target.open) wageOpen.add(w); else wageOpen.delete(w); } }, true);
   form.addEventListener('change', (e) => { if (e.target.dataset.act) onChangeSelectAct(e); else onInput(e); });
   document.addEventListener('click', onClick);

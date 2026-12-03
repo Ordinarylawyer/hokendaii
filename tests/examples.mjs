@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
-import { shubunText, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
+import { shubunText, plaintiffClaims, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
 // 架空の設例の期待値（手計算で確かめた値。U10 は初期値の案B：療養給付は治療費と通院交通費等の療養関連費から引く）
 // 手計算：過失相殺後 1212万円 − 労災（療養 156万円・休業 144万円）− 任意保険 50万円（元本充当＋免除）＝ 862万円。
@@ -145,6 +145,29 @@ t('任意保険の内払の充当の初期値は元本充当（遅延損害金�
   assert.equal(normalize(old).options.applicationNini, 'legal');
   s.options.applicationNini = 'principal_waive'; s.payments[0].application = 'legal';   // 支払ごとの指定が優先
   assert.equal(run(s).r.interestPaid, 14958);
+});
+t('原告ごとの請求額：被害者と人傷会社（U8・U11、人傷保険金を分けて払ったとき）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-jinsho'));
+  let c = plaintiffClaims(run(s), s);
+  assert.deepEqual(c.map((x) => [x.who, x.amount]), [['被害者', 2700000], ['人身傷害保険会社', 720000]]);
+  assert.equal(c[1].text, '720,000円及び同額に対する令和7年7月1日から支払済みまで年3パーセントの割合による金員');
+  s.options.U8 = 'B';
+  assert.equal(plaintiffClaims(run(s), s)[1].text, '請求できる額はありません。');   // 代位の範囲 72万円 − 自賠責からの回収 195万円
+  s.options.U8 = 'A'; s.options.U11 = 'B';
+  assert.match(plaintiffClaims(run(s), s)[1].text, /令和7年6月30日から/);
+  s.options.U11 = 'C';
+  assert.match(plaintiffClaims(run(s), s)[1].text, /訴状送達の日の翌日から/);
+  // 損害 500万円・過失4割で請求権 300万円。人傷 300万円（7月31日）と 100万円（9月30日）。
+  // 被害者の過失分 200万円は先の支払で埋まり、代位は 1回目 100万円・2回目 100万円（裁判基準差額説。手計算）
+  const t2 = emptyState();
+  Object.assign(t2.basic, { accidentDate: '2024-07-01', negligencePercent: '40' });
+  t2.damages = [{ group: 'solatium', label: '', amount: '5000000' }];
+  t2.payments = [{ date: '2025-07-31', type: 'jinsho', amount: '3000000', application: '', note: '' }, { date: '2025-09-30', type: 'jinsho', amount: '1000000', application: '', note: '' }];
+  c = plaintiffClaims(run(t2), t2);
+  assert.deepEqual(c.map((x) => x.amount), [1000000, 2000000]);
+  assert.equal(c[1].text, '2,000,000円及びうち1,000,000円に対する令和7年8月1日から、うち1,000,000円に対する令和7年10月1日から各支払済みまで年3パーセントの割合による金員');
+  // 人傷保険金がなければ被害者だけ
+  assert.equal(plaintiffClaims(run(stateFromExample(EXAMPLES[0])), stateFromExample(EXAMPLES[0])).length, 1);
 });
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
