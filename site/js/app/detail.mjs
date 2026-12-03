@@ -38,6 +38,7 @@ export function emptyDetail() {
     hospCare: { daily: '', days: '', reason: '', evidence: '' },
     tsukisoi: [], medicalOther: [], carePast: [], careFuture: [], care: [], otherActive: [],
     life: { sex: '', basis: 'fixed', pick: 'published', rounding: 'floor', years: '' },
+    wage: { basis: 'accident', year: '', pick: 'year', sex: 'male', edu: 'all', age: 'all', rate: '100' },
     kyugyo: { periods: [{ end: '', daily: '', mode: '休業期間', days: '', rate: '100' }, { end: '', daily: '', mode: '休業期間', days: '', rate: '' }, { end: '', daily: '', mode: '休業期間', days: '', rate: '' }], reason: '', evidence: '' },
     ippitsu: { periods: [{ income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }], reason: '', evidence: '' },
     otherPassive: [],
@@ -111,6 +112,63 @@ export function lifeExpectancy(life, kase, base) {
     text: `${t.label}（${age}歳・${l.sex}）平均余命${ex.toFixed(2)}年 → ${years}年（${LIFE_ROUNDINGS[l.rounding === 'round' ? 'round' : 'floor']}。${basisLabel}${age}歳から${age + years}歳まで）`,
     note: sameYear ? `${date.slice(0, 4)}年の表はまだないため、${t.label}を使いました。` : '',
   };
+}
+
+// 賃金センサス（賃金構造基本統計調査。一般労働者・産業計・企業規模計（10人以上）・民営事業所。表番号1）
+export const WAGE_BASES = { accident: '事故時', fixed: '症状固定時', year: '年を指定' };
+export const WAGE_PICKS = { year: 'その年の表', published: 'その日に公開済みの最新の表' };
+export const WAGE_SEXES = { all: '男女計', male: '男', female: '女' };
+export const WAGE_EDU_LABEL = { all: '学歴計' };
+export const wageAgeLabel = (a) => (a === 'all' ? '全年齢' : a === 'auto' ? '年齢から選ぶ' : a.startsWith('-') ? `〜${a.slice(1)}歳` : a.endsWith('-') ? `${a.slice(0, -1)}歳〜` : `${a.replace('-', '〜')}歳`);
+export function wageAgeClass(age) {
+  if (age === null || age === undefined) return null;
+  if (age < 20) return '-19';
+  if (age >= 70) return '70-';
+  const lo = Math.floor(age / 5) * 5;
+  return `${lo}-${lo + 4}`;
+}
+export function wageTableFor(year, date, pick) {
+  const ts = DATA.wageCensus.tables;
+  if (pick === 'published') return isDate(date) ? [...ts].reverse().find((t) => t.published <= date) || null : null;
+  return ts.find((t) => t.year === year) || (year > ts[ts.length - 1].year ? ts[ts.length - 1] : null);
+}
+// 選んだ条件の年収（きまって支給する現金給与額 × 12 ＋ 年間賞与その他特別給与額）と、割合を掛けた額・日額（÷365、円未満切り捨て）
+export function wageCensus(sel, kase, base) {
+  const w = sel || {};
+  const basis = WAGE_BASES[w.basis] ? w.basis : 'accident';
+  const date = basis === 'fixed' ? kase.fixedDate : basis === 'accident' ? base.accidentDate : '';
+  const year = basis === 'year' ? n(w.year) : isDate(date) ? Number(date.slice(0, 4)) : null;
+  if (!year) return { ok: false, msg: basis === 'year' ? '年を入れてください。' : `${basis === 'fixed' ? '症状固定日' : '事故日'}を入れてください。` };
+  const pick = basis === 'year' ? 'year' : (WAGE_PICKS[w.pick] ? w.pick : 'year');
+  const t = wageTableFor(year, date, pick);
+  const ts = DATA.wageCensus.tables;
+  if (!t) return { ok: false, msg: `${year}年の表がありません（持っている表は${ts[0].label}から${ts[ts.length - 1].label}まで）。` };
+  const note = pick === 'year' && t.year !== year ? `${year}年の表はまだないため、${t.label}を使いました。` : '';
+  const sex = WAGE_SEXES[w.sex] ? w.sex : 'all';
+  let edu = w.edu || 'all';
+  let eduNote = '';
+  if (edu !== 'all' && !t.edus.includes(edu)) {
+    // 令和元年以前は「大学・大学院」、令和2年からは「大学」「大学院」・「専門学校」がある
+    if ((edu === '大学' || edu === '大学院') && t.edus.includes('大学・大学院')) { eduNote = `${t.label}は「大学・大学院」の区分です。`; edu = '大学・大学院'; }
+    else return { ok: false, msg: `${t.label}には「${edu}」の区分がありません（${t.edus.join('・')}）。` };
+  }
+  let age = w.age || 'all';
+  let personAge = null;
+  if (age === 'auto') {
+    personAge = basis === 'fixed' ? ageAt(kase.birth, kase.fixedDate) : ageAt(kase.birth, base.accidentDate);
+    age = wageAgeClass(personAge);
+    if (!age) return { ok: false, msg: '年齢から選ぶには、生年月日と事故日（症状固定日）を入れてください。' };
+  }
+  const v = t.data[sex]?.[edu]?.[age];
+  if (!v) return { ok: false, msg: `${t.label}の${WAGE_SEXES[sex]}・${edu === 'all' ? '学歴計' : edu}・${wageAgeLabel(age)}の数値はありません。` };
+  const [monthly, bonus] = v;
+  const annual = Math.round((monthly * 12 + bonus) * 1000);
+  const rate = w.rate === '' || w.rate === undefined ? 100 : n(w.rate);
+  const rated = Math.floor(annual * rate / 100);
+  const daily = Math.floor(rated / 365);
+  const cond = `産業計・企業規模計・${WAGE_SEXES[sex]}・${edu === 'all' ? '学歴計' : edu}・${wageAgeLabel(age)}${personAge !== null ? `（${basis === 'fixed' ? '症状固定時' : '事故時'}${personAge}歳）` : ''}`;
+  const text = `${t.label}（${cond}）年収${yenStr(annual)}（きまって支給する現金給与額${monthly}千円×12＋年間賞与その他特別給与額${bonus}千円）${rate !== 100 ? `×${rate}%＝${yenStr(rated)}` : ''}`;
+  return { ok: true, table: t, sex, edu, age, monthly, bonus, annual, rate, rated, daily, text, note: [note, eduNote].filter(Boolean).join(' ') };
 }
 
 const yenStr = (v) => `${Number(v).toLocaleString('ja-JP')}円`;

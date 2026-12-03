@@ -180,3 +180,6 @@ h4.sub2 { font-size: .92rem; margin: 12px 0 4px; color: var(--navy); }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 10px; }
 .grid4 > * { min-width: 0; }
 @media (max-width: 720px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+/* 賃金センサスから入れる */
+details.wage { border: 1px solid #d6e0ea; border-radius: 8px; padding: 6px 10px; margin: 8px 0; background: #fbfcfe; }
+details.wage > summary { cursor: pointer; font-weight: 600; color: var(--navy); font-size: 14px; }

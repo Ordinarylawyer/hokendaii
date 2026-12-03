@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
-import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS } from './detail.mjs';
+import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -336,6 +336,30 @@ function secDamages() {
   </section>`;
 }
 
+// 賃金センサスから休業損害の日額・逸失利益の基礎収入を入れる（条件は休業損害と逸失利益で共通）
+const wageOpen = new Set();   // 開いている「賃金センサスから入れる」（入力し直しで画面を作り直しても開いたままにする）
+const WAGE_EDUS = [['all', '学歴計'], ['中学', '中学'], ['高校', '高校'], ['専門学校', '専門学校（令和2年から）'], ['高専・短大', '高専・短大'], ['大学', '大学（令和元年以前は大学・大学院）'], ['大学院', '大学院（令和元年以前は大学・大学院）']];
+function wagePanel(target) {
+  const w = state.detail.wage;
+  const r = wageCensus(w, state.case, { accidentDate: state.basic.accidentDate });
+  const ts = DATA.wageCensus.tables;
+  const periods = target === 'kyugyo' ? state.detail.kyugyo.periods : state.detail.ippitsu.periods;
+  const btns = periods.map((_, i) => `<button type="button" class="btn small" data-act="wageFill" data-target="${target}" data-i="${i}"${r.ok ? '' : ' disabled'}>期間${i + 1}の${target === 'kyugyo' ? '日額' : '基礎収入'}に入れる</button>`).join('');
+  return `<details class="wage" data-wage="${target}"${wageOpen.has(target) ? ' open' : ''}><summary>賃金センサスから入れる</summary>
+    <div class="grid4">
+      <label>どの時点${sel('detail.wage.basis', Object.entries(WAGE_BASES), 'どの時点', ' data-rerender="1"')}</label>
+      ${w.basis === 'year' ? `<label>年（西暦）${numIn('detail.wage.year', '年', ' data-rerender="1" placeholder="例：2024"')}</label>` : `<label>使う表${sel('detail.wage.pick', Object.entries(WAGE_PICKS), '使う表', ' data-rerender="1"')}</label>`}
+      <label>男女${sel('detail.wage.sex', Object.entries(WAGE_SEXES), '男女', ' data-rerender="1"')}</label>
+      <label>学歴${sel('detail.wage.edu', WAGE_EDUS, '学歴', ' data-rerender="1"')}</label>
+      <label>年齢${sel('detail.wage.age', [['auto', `年齢から選ぶ（${w.basis === 'fixed' ? '症状固定時' : '事故時'}）`], ...DATA.wageCensus.ages.map((a) => [a, wageAgeLabel(a)])], '年齢', ' data-rerender="1"')}</label>
+      <label>割合（%）${numIn('detail.wage.rate', '割合', ' data-rerender="1"')}</label>
+    </div>
+    <p class="${r.ok ? 'msg info' : 'msg warn'}">${r.ok ? `${esc(r.text)}。${target === 'kyugyo' ? `日額 ${yen(r.daily)}（÷365、円未満切り捨て）` : `基礎収入 ${yen(r.rated)}`}` : esc(r.msg)}${r.ok && r.note ? ` ${esc(r.note)}` : ''}</p>
+    <p class="presets">${btns}</p>
+    <p class="hint">厚生労働省「賃金構造基本統計調査」（${esc(ts[0].label)}〜${esc(ts[ts.length - 1].label)}）の一般労働者・産業計・企業規模計（10人以上）・民営事業所（表番号1）の、男女別・学歴別・年齢階級別の値です。年収＝きまって支給する現金給与額 × 12 ＋ 年間賞与その他特別給与額。「その年の表」は事故日（症状固定日）の年の表（まだない年は最新の表）、「その日に公開済みの最新の表」は e-Stat の公開日がその日までの表のうち最新のものです。令和2年から学歴の区分（専門学校・大学・大学院）と推計の方法が変わっています。入れた額は下書きなので、手で直せます。下の理由等に、出典と条件を書き足します。出典：<a href="${esc(DATA.wageCensus.sourceUrl)}" target="_blank" rel="noopener">${esc(DATA.wageCensus.source)}</a></p>
+  </details>`;
+}
+
 function secDetailDamages() {
   const d = state.detail;
   const cd = computeDetail(d, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
@@ -374,6 +398,7 @@ function secDetailDamages() {
       <td class="n">${numIn(`detail.kyugyo.periods.${i}.daily`, '日額')}</td><td>${sel(`detail.kyugyo.periods.${i}.mode`, ['休業期間', '休業日数'], '日数の数え方')}</td>
       <td class="n w4">${numIn(`detail.kyugyo.periods.${i}.days`, '休業日数', ' placeholder="期間から"')}${calc(`ky.${i}.days`)}</td><td class="n w4">${numIn(`detail.kyugyo.periods.${i}.rate`, '割合')}</td><td class="n">${calc(`ky.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${wagePanel('kyugyo')}
     ${oppLines([37])}
     <div class="grid2"><label>理由等<input data-path="detail.kyugyo.reason" value="${esc(d.kyugyo.reason)}"></label><label>証拠<input data-path="detail.kyugyo.evidence" value="${esc(d.kyugyo.evidence)}"></label></div>
     <p class="hint">期間1 の始期は事故日、期間2・3 の始期は前の期間の終期の翌日です。「休業期間」は始期から終期までの日数、「休業日数」は入れた日数を使います（共通書式と同じ）。合計 ${calc('item.kyugyo')}</p>
@@ -385,6 +410,7 @@ function secDetailDamages() {
       <td class="n w4">${numIn(`detail.ippitsu.periods.${i}.livingRate`, '生活費控除率')}</td><td class="n">${calc(`ip.${i}.start`)}</td><td class="n w4">${numIn(`detail.ippitsu.periods.${i}.endAge`, '終期年齢')}</td>
       <td class="n">${calc(`ip.${i}.coef`)}</td><td class="n">${calc(`ip.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${wagePanel('ippitsu')}
     ${oppLines([38])}
     <div class="grid2"><label>理由等<input data-path="detail.ippitsu.reason" value="${esc(d.ippitsu.reason)}"></label><label>証拠<input data-path="detail.ippitsu.evidence" value="${esc(d.ippitsu.evidence)}"></label></div>
     <p class="hint">期間1 の始期は症状固定時（死亡時）の年齢（上の「受傷内容・治療経過」の生年月日と症状固定日から）、期間2・3 の始期は前の期間の終期です。ライプニッツ係数は症状固定時を基準に法定利率で計算し、小数第4位に丸めます（共通書式と同じ）。合計 ${calc('item.ippitsu')}</p>
@@ -1143,6 +1169,19 @@ function onClick(e) {
   if (act === 'closeFilled') { filled = null; opp = null; exportTarget = 'new'; templateMsg = ''; renderForm(); renderResult(); return; }
   if (act === 'oppImport') { importFromOpp(btn.dataset.what, btn.dataset.side); return; }
   if (act === 'forgetTemplate') { forgetTemplate().catch(() => {}); storedTemplate = null; if (template?.stored) template = null; templateMsg = ''; renderForm(); return; }
+  if (act === 'wageFill') {
+    const d = state.detail;
+    const r = wageCensus(d.wage, state.case, { accidentDate: state.basic.accidentDate });
+    if (!r.ok) return;
+    const target = btn.dataset.target;
+    const part = target === 'kyugyo' ? d.kyugyo : d.ippitsu;
+    const p = part.periods[i];
+    if (target === 'kyugyo') p.daily = String(r.daily); else p.income = String(r.rated);
+    const note = `期間${i + 1}：${r.text}${target === 'kyugyo' ? `÷365＝日額${r.daily.toLocaleString('ja-JP')}円` : ''}`;
+    if (!part.reason.includes(note)) part.reason = [part.reason, note].filter(Boolean).join('。');
+    wageOpen.add(target);
+    renderForm(); renderResult(); return;
+  }
   if (act === 'addRow' || act === 'delRow') {
     const list = getPath(btn.dataset.list);
     if (act === 'addRow') {
@@ -1196,6 +1235,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initPayHints();
   const form = $('#form');
   form.addEventListener('input', onInput);
+  form.addEventListener('toggle', (e) => { const w = e.target.dataset?.wage; if (w) { if (e.target.open) wageOpen.add(w); else wageOpen.delete(w); } }, true);
   form.addEventListener('change', (e) => { if (e.target.dataset.act) onChangeSelectAct(e); else onInput(e); });
   document.addEventListener('click', onClick);
   $('#loadfile').addEventListener('change', onLoadFile);

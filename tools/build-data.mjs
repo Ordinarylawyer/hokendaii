@@ -36,7 +36,12 @@ export function build() {
       return { source: lt._meta.source, sourceUrl: lt._meta.source_url, tables: lt.tables.map((t) => ({ year: t.year, label: t.label, published: t.published, url: t.url, male: t.male, female: t.female })) };
     })(),
   };
-  return `// このファイルは tools/build-data.mjs が data/*.json から作ります。直接直さないでください。\nexport const DATA = ${JSON.stringify(data, null, 1).replace(/\[\n\s+([-\d.,\n\s]+?)\n\s+\]/g, (m, body) => `[${body.replace(/\s+/g, '')}]`)};\n`;
+  // 賃金センサスは数が多いので、改行を入れずに書く
+  const wage = (() => {
+    const w = read('wage_census.json');
+    return { source: w._meta.source, sourceUrl: w._meta.source_url, ages: w.ages, tables: w.tables.map((t) => ({ year: t.year, label: t.label, published: t.published, file: t.file, edus: t.edus, data: t.data })) };
+  })();
+  return `// このファイルは tools/build-data.mjs が data/*.json から作ります。直接直さないでください。\nexport const DATA = ${JSON.stringify(data, null, 1).replace(/\[\n\s+([-\d.,\n\s]+?)\n\s+\]/g, (m, body) => `[${body.replace(/\s+/g, '')}]`)};\nDATA.wageCensus = ${JSON.stringify(wage)};\n`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
