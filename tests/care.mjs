@@ -1,7 +1,8 @@
 // よく使うその他積極損害（通院付添費・既払介護費・将来介護費）、平均余命（簡易生命表）、介護保険の将来分の控除（U12）のテスト
 import assert from 'node:assert/strict';
 import { computeDetail, emptyDetail, emptyCase, lifeTableFor, lifeExpectancy, leibniz } from '../site/js/app/detail.mjs';
-import { emptyState, run, toInput, relevantIssueIds, normalize, anonymize } from '../site/js/app/model.mjs';
+import { emptyState, run, toInput, relevantIssueIds, normalize, anonymize, stateFromExample } from '../site/js/app/model.mjs';
+import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { buildWrites } from '../site/js/app/kyotsu.mjs';
 import { readSide } from '../site/js/app/kyotsu-read.mjs';
 import { buildListSheets } from '../site/js/app/sheet.mjs';
@@ -157,6 +158,13 @@ t('共通書式：U12 案B の将来の給付見込みは、日付なしで「�
   const sheets = Object.fromEntries(Object.entries(w.cells).map(([k, list]) => [k, Object.fromEntries(list.map((x) => [x.cell, { v: x.value }]))]));
   const side = readSide(sheets, 'plaintiff', s.case, s.basic.accidentDate);
   assert.deepEqual(side.payments.filter((p) => p.type === 'kaigo_hoken').map((p) => [p.date, p.amount]), [['2024-03-31', 500000]]);
+});
+
+t('設例（介護費がある設例）：U12 案B では、職業介護の行の給付見込みを控除する', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'kyotsu-care'));
+  assert.equal(run(s).r.principal, 92242063);
+  s.options.U12 = 'B';
+  assert.equal(run(s).r.principal, 72394543);   // 給付見込み 150,000円 × 12 × 11.0264 ＝ 19,847,520円（手計算）
 });
 
 t('保存した入力の読み直し・名前等を消した状態', () => {

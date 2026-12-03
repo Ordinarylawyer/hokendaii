@@ -393,4 +393,70 @@ export const EXAMPLES = [
     // 手計算で確かめた値（共通書式に書き出して Excel の式で計算した「過失相殺後」「控除後」とも一致）
     expect: { damageTotal: 6420632, afterNegligence: 5778569, interestPaid: 186051, principal: 3909620, attorney: 390962 },
   },
+  {
+    id: 'kyotsu-care', group: 'kyotsu',
+    title: '介護費がある設例（後遺障害2級・付添い・既払介護費・将来介護費・介護保険）',
+    note: '架空の事例です。「共通書式に沿った入力・書き出し」の画面で、よく使う費目のボタンから、通院付添費・既払介護費・将来介護費を入れています。将来介護費は、親族介護（72歳まで）と職業介護（平均余命まで）の2行で、平均余命は症状固定日に公表済みの最新の簡易生命表（令和5年表）から引いています。休業損害（家事従事者）と逸失利益の基礎収入は、賃金センサス（女・学歴計・全年齢。事故時・症状固定時の年の表）から入れています。自賠責・任意保険の支払は元本に充当し、遅延損害金は請求しない扱いです。介護保険の給付は、既払分だけを控除しています（論点 U12 案A）。U12 を案B にすると、将来介護費の行に入れた介護保険の給付見込み（月額15万円）も控除します。',
+    state: st({
+      basic: { accidentDate: '2023-05-20', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '10' },
+      damages: [],
+      case: {
+        caseNo: '令和●年(ワ)第●●●●号', plaintiff: '丙川花子', defendant: '丁原三郎', time: '17:40', place: '大阪市中央区○○町2丁目先道路', evidence: '甲1',
+        scene: '信号機により交通整理の行われていない交差点', manner: '横断歩道を横断中の原告に、被告車両が左方から進行してきて衝突した。',
+        vehicles: [{ side: '原告側', type: '歩行者', regNo: '', driver: '原告', owner: '' }, { side: '被告側', type: '普通乗用自動車', regNo: 'なにわ500か5678', driver: '被告', owner: '被告' }],
+        liability: [{ subject: '被告', basis: '民法７０９条', detail: '前方注視義務違反', evidence: '甲1' }],
+        birth: '1958-08-10', job: '家事従事者', injury: '頚髄損傷、頭部外傷',
+        treatments: [
+          { name: 'Ａ病院', kind: '入院', start: '2023-05-20', end: '2023-08-31' },
+          { name: 'Ｂ病院', kind: '通院', start: '2023-09-01', end: '2024-09-30' },
+        ],
+        fixedLabel: '症状固定日', fixedDate: '2024-09-30',
+        sequelae: [{ part: '四肢の麻痺', jibai: '別表第一 2級1号', claim: '', same: true }],
+      },
+      detail: {
+        enabled: true,
+        bills: [
+          { hospital: 'Ａ病院', ym: '2023-05', inDays: '104', outDays: '', amount: '3000000', evidence: '甲5の1', note: '入院（5月20日〜8月31日）' },
+          { hospital: 'Ｂ病院', ym: '2023-09', inDays: '', outDays: '20', amount: '200000', evidence: '甲5の2', note: '' },
+          { hospital: 'Ｂ病院', ym: '2024-04', inDays: '', outDays: '20', amount: '200000', evidence: '甲5の3', note: '症状固定まで' },
+        ],
+        transport: [
+          { hospital: 'Ｂ病院', oneWay: '300', days: '', evidence: '甲6', note: 'バス' },
+        ],
+        hospMisc: { daily: '1500', days: '', reason: '', evidence: '' },
+        hospCare: { daily: '6500', days: '', reason: '近親者付添い', evidence: '甲7' },
+        tsukisoi: [{ label: '通院付添費', price: '3300', count: '30', reason: '', evidence: '甲7' }],
+        carePast: [{ label: '介護費（症状固定後）', unit: '日額', price: '8000', count: '', start: '2024-10-01', end: '2025-09-30', amount: '', reason: '', evidence: '甲8' }],
+        careFuture: [
+          { label: '将来介護費（親族介護）', unit: '日額', price: '8000', endMode: 'age', endAge: '72', benefit: '', selfPay: false, reason: '', evidence: '甲8' },
+          { label: '将来介護費（職業介護）', unit: '日額', price: '15000', endMode: 'life', endAge: '', benefit: '150000', selfPay: false, reason: '', evidence: '甲9' },
+        ],
+        life: { sex: '女', basis: 'fixed', pick: 'published', rounding: 'floor', years: '' },
+        wage: { basis: 'fixed', year: '', pick: 'year', sex: 'female', edu: 'all', age: 'all', rate: '100' },
+        kyugyo: { periods: [
+          { end: '2023-08-31', daily: '10949', mode: '休業期間', days: '', rate: '100' },
+          { end: '2024-09-30', daily: '10949', mode: '休業期間', days: '', rate: '50' },
+          { end: '', daily: '', mode: '休業期間', days: '', rate: '' },
+        ], reason: '家事従事者。令和5年賃金構造基本統計調査（産業計・企業規模計・女・学歴計・全年齢）年収3,996,500円÷365＝日額10,949円', evidence: '' },
+        ippitsu: { periods: [
+          { income: '4194400', lossRate: '100', livingRate: '0', endAge: '76' },
+          { income: '', lossRate: '', livingRate: '', endAge: '' },
+          { income: '', lossRate: '', livingRate: '', endAge: '' },
+        ], reason: '家事従事者。令和6年賃金構造基本統計調査（産業計・企業規模計・女・学歴計・全年齢）年収4,194,400円。終期は平均余命の約2分の1', evidence: '' },
+        solatium: [
+          { kind: '入通院慰謝料', amount: '3000000', reason: '入院104日・通院約13か月', evidence: '' },
+          { kind: '後遺障害慰謝料', amount: '20000000', reason: '2級', evidence: '' },
+        ],
+      },
+      payments: [
+        { date: '2024-03-29', type: 'nini', amount: '1000000', application: 'principal_waive', note: '休業損害の内払', niniKind: 'other' },
+        { date: '2024-10-15', type: 'nini', amount: '3400000', application: 'principal_waive', note: '治療費（病院へ直接払い）', niniKind: 'treatment' },
+        { date: '2025-03-31', type: 'jibai', amount: '30000000', application: 'principal_waive', note: '後遺障害（別表第一 2級）' },
+        { date: '2025-09-30', type: 'kaigo_hoken', amount: '1800000', application: '', note: '症状固定後の介護給付（9割）' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    // 手計算で確かめた値（簡易生命表・賃金センサスの値とライプニッツ係数の式から別に計算。共通書式に初期値の設定で書き出して Excel の式で計算した「過失相殺後」「控除後」とも一致）
+    expect: { damageTotal: 142713404, afterNegligence: 128442063, principal: 92242063, attorney: 9224206 },
+  },
 ];
