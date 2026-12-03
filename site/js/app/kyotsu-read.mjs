@@ -230,9 +230,12 @@ export function readSide(sheets, side, kase, accidentDate) {
     if (!isNum(a.v) || a.v === 0) return;
     const note = reason(row);
     let principalInNotes = 0;
-    for (const m of note.matchAll(/(\d{4}-\d{2}-\d{2}) 支払 ([\d,]+)円（うち遅延損害金 [\d,]+円、元本 ([\d,]+)円）/g)) {
-      payments.push({ type, date: m[1], amount: Number(m[2].replace(/,/g, '')), ...extra });
-      principalInNotes += Number(m[3].replace(/,/g, ''));
+    for (const m of note.matchAll(/(\d{4}-\d{2}-\d{2}) 支払 ([\d,]+)円（(?:うち遅延損害金 [\d,]+円、元本 ([\d,]+)円|元本に充当(?:・([^）]+))?)）/g)) {
+      const paid = Number(m[2].replace(/,/g, ''));
+      // 充当の方法（このアプリが書いたもの）
+      const application = m[3] ? 'legal' : /確定遅延損害金/.test(m[4] || '') ? 'principal_plus_interest' : /請求しない/.test(m[4] || '') ? 'principal_waive' : /法定充当/.test(m[4] || '') ? 'legal' : '';
+      payments.push({ type, date: m[1], amount: paid, application, ...extra });
+      principalInNotes += m[3] ? Number(m[3].replace(/,/g, '')) : paid;
     }
     // 人傷会社の立替払（人傷保険金額を超える分）は人傷保険金の支払に含まれるので、自賠責の支払からは除く
     const fromJinsho = /人傷会社の立替払のうち元本 ([\d,]+)円/.exec(note);

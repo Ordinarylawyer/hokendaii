@@ -230,6 +230,9 @@ if (fs.existsSync(TEMPLATE)) {
         // 既払金として取り込むと、種類ごとの合計が元の入力と同じ
         const byType = (l) => { const o = {}; for (const p of l) o[p.type] = (o[p.type] || 0) + Number(String(p.amount).replace(/,/g, '')); return o; };
         assert.deepEqual(byType(x.payments), byType(st.payments.filter((p) => !['non_deductible', 'jinsho_jibai_recovery'].includes(p.type))), `${id} ${side} 既払金`);
+        // 任意保険金・自賠責保険金は、支払ごとに支払日も戻る
+        const dated = (l) => l.filter((p) => ['nini', 'jibai'].includes(p.type)).map((p) => `${p.type} ${p.date} ${Number(String(p.amount).replace(/,/g, ''))} ${p.application || st.options.application}`).sort();
+        assert.deepEqual(dated(x.payments), dated(st.payments), `${id} ${side} 支払日`);
         assert.equal(k2.case.plaintiff, st.case.plaintiff); assert.equal(k2.case.birth, st.case.birth); assert.equal(k2.accidentDate, st.basic.accidentDate);
         // 読んだ明細から計算し直しても、共通書式に沿った入力の損害額は同じ
         const st2 = JSON.parse(JSON.stringify(st)); st2.detail = { ...x.detail, enabled: true }; st2.damages = [];
