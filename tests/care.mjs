@@ -162,9 +162,12 @@ t('共通書式：U12 案B の将来の給付見込みは、日付なしで「�
 
 t('設例（介護費がある設例）：U12 案B では、職業介護の行の給付見込みを控除する', () => {
   const s = stateFromExample(EXAMPLES.find((e) => e.id === 'kyotsu-care'));
-  assert.equal(run(s).r.principal, 92242063);
+  assert.equal(run(s).r.principal, 99185020);
   s.options.U12 = 'B';
-  assert.equal(run(s).r.principal, 72394543);   // 給付見込み 150,000円 × 12 × 11.0264 ＝ 19,847,520円（手計算）
+  // 給付見込み 150,000円 × 12 × 11.0264 ＝ 19,847,520円を、計算の基準日がないので症状固定日に、事故時に遡って控除（U6 案A）。
+  // 自賠責の法定充当の遅延損害金：(128,442,063 − 4,400,000 − 19,847,520) × 3% × 681日 / 365 ＝ 5,832,039円（手計算）
+  const b = run(s).r;
+  assert.deepEqual([b.interestPaid, b.principal], [5832039, 78226582]);
 });
 
 t('保存した入力の読み直し・名前等を消した状態', () => {
