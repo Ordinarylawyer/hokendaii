@@ -216,7 +216,7 @@ if (fs.existsSync(TEMPLATE)) {
     const blankSheets = await readSheets(JSZip, fs.readFileSync(TEMPLATE), Object.values(SHEETS));
     assert.equal(readKyotsu(blankSheets).caseHasData, false);
     assert.deepEqual(Object.values(readKyotsu(blankSheets).sides).filter((x) => x.hasData), []);
-    for (const id of ['kyotsu-detail', 'fictional', 'common-death', 'pre-pension', 'common-whiplash', 'H24-02-20', 'R05-10-16']) {
+    for (const id of ['kyotsu-detail', 'kyotsu-care', 'fictional', 'common-death', 'pre-pension', 'common-whiplash', 'H24-02-20', 'R05-10-16']) {
       for (const side of ['plaintiff', 'defendant', 'trial3']) {
         const st = stateFromExample(EXAMPLES.find((e) => e.id === id)), vv = run(st);
         const k2 = readKyotsu(await readSheets(JSZip, await fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), buildWrites(st, vv, { side, override: true, writeCase: true }).cells), Object.values(SHEETS)));
