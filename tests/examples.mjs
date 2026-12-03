@@ -5,7 +5,9 @@ import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
 import { shubunText, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
 // 架空の設例の期待値（手計算で確かめた値。U10 は初期値の案B：療養給付は治療費と通院交通費等の療養関連費から引く）
-const FICTIONAL = { afterNegligence: 12120000, interestPaid: 352747, principal: 5172747, unpaidInterest: 181117, attorney: 517274 };
+// 手計算：過失相殺後 1212万円 − 労災（療養 156万円・休業 144万円）− 任意保険 50万円（元本充当＋免除）＝ 862万円。
+//   自賠責 224万円は 862万円 × 3% × 477日 / 365 ＝ 337,951円に先に充て、残りを元本に。労災の障害給付 156万円を引いて 5,157,951円
+const FICTIONAL = { afterNegligence: 12120000, interestPaid: 337951, principal: 5157951, unpaidInterest: 180598, attorney: 515795 };
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  NG  ', name); console.log(e.message); } };
