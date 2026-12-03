@@ -17,6 +17,7 @@
 | 入力画面・結果の表示 | `site/js/app/main.mjs`・`site/js/app/model.mjs`、`site/css/app.css` |
 | 図 | `site/js/app/charts.mjs` |
 | 共通書式に沿った入力（事案の概要・治療費等・損害項目）と、その計算 | `site/js/app/detail.mjs` |
+| 入力済みの共通書式の読み込み（相手方の主張） | `site/js/app/kyotsu-read.mjs`（Excel を読むのは `site/js/app/xlsx.mjs` の `readSheets`） |
 | アプリ独自の損害額一覧表（Excel） | `site/js/app/sheet.mjs`（Excel を組み立てるのは `site/js/app/xlsx.mjs` の `buildWorkbook`） |
 | 共通書式への書き出し（どのセルに何を書くか） | `site/js/app/kyotsu.mjs`（Excel の読み書きは `site/js/app/xlsx.mjs`、空の共通書式をブラウザに覚えるのは `site/js/app/store.mjs`。テストは `tests/kyotsu.mjs`） |
 | アイコン・ソーシャルプレビュー | `tools/icon/icon.svg`・`social-preview.svg` を直し、`sh tools/render-images.sh` で PNG を作り直す |
