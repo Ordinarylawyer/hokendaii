@@ -152,6 +152,11 @@ table.lv td.lv-note { color: var(--sub); font-size: 12px; }
 table.lv td.lv-date { white-space: nowrap; }
 table.lv tr.lv-gap td { border: none; height: 8px; }
 @media print { dialog.lv-dialog { max-height: none; } .lv-bar { display: none; } }
+table.lv-compare .why, table.opp-table .why { font-size: 11px; color: var(--sub); text-align: left; white-space: normal; max-width: 22em; margin-top: 2px; }
+table.lv-compare td.num { text-align: right; }
+table.lv-compare th.mine, table.opp-table th.mine { background: #e6f2ea; }
+table.lv-compare tr.diff td:first-child, table.opp-table tr.diff td:first-child { border-left: 4px solid #e0a800; font-weight: 600; }
+table.lv-compare tr.total th, table.lv-compare tr.total td { background: #fff3d6; font-weight: 600; }
 h3.sub { margin-top: 4px; }
 ol.ways { font-size: 13px; margin: 4px 0 8px 1.2em; padding: 0; line-height: 1.7; }
 .target label.check { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0; }
