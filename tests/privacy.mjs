@@ -27,7 +27,7 @@ t('CSP で通信を禁止', () => {
   assert.doesNotMatch(html, /unsafe-inline|unsafe-eval/);
 });
 t('外部のスクリプト・スタイルを読まない', () => {
-  assert.doesNotMatch(html, /<(script|link)[^>]+(src|href)="https?:/);
+  assert.doesNotMatch(html, /<(script|link(?![^>]*rel="canonical"))[^>]+(src|href)="https?:/);
   for (const f of jsFiles) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\bimport\s*\(|from\s+['"]https?:/, path.relative(root, f));
 });
 const STORE = path.join(root, 'site/js/app/store.mjs');
@@ -61,6 +61,7 @@ t('X 等に貼ったときのカード（OGP）', () => {
   for (const f of ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) assert.ok(fs.existsSync(path.join(root, 'site', f)), `site/${f} がない`);
   assert.ok(meta('property', 'og:title') && meta('property', 'og:description'));
   assert.equal(meta('name', 'twitter:card'), 'summary_large_image');
+  assert.ok(html.includes(`<link rel="canonical" href="${base}">`), `canonical が公開ページを指していない`);
 });
 t('参考資料をリポジトリに入れない', () => {
   const gi = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
