@@ -457,9 +457,8 @@ function oppLines(rows) {
 const rowRange = (first, n) => Array.from({ length: n }, (_, i) => first + i);
 
 // 項目ごとの対照表（読み込んだ欄 ／ こちらの入力）
-function updateOppTable(v) {
-  const el = $('#opp-table');
-  if (!el || !opp) return;
+// 対照の列（読み込んだ共通書式の、自分の欄以外で入力のある欄 ＋ 今の入力）を作る
+function compareCols(v) {
   let mine = null, skipped = 0;
   let st = state, vv = v;
   if (!vv.ok) {
@@ -471,33 +470,47 @@ function updateOppTable(v) {
       skipped = dateless.length;
     }
   }
-  if (vv.ok) {
+  if (vv.ok && opp) {
     const w = buildWrites(st, vv, { ...state.kyotsu, writeCase: true });
     mine = readKyotsu(applyWrites(opp.sheets, w.cells)).sides[state.kyotsu.side];
   }
-  const cols = [...oppSides(), ...(mine ? [{ ...mine, label: `こちらの入力（${SIDES[state.kyotsu.side].label}）` }] : [])];
-  if (!cols.length) { el.innerHTML = ''; return; }
-  const rowNos = [...new Set(cols.flatMap((c) => c.rows.filter((r) => r.amount !== null).map((r) => r.row)))].sort((a, b) => a - b);
+  const cols = [...oppSides(), ...(mine ? [{ ...mine, label: `こちらの入力（${SIDES[state.kyotsu.side].label}）`, mine: true }] : [])];
+  return { cols, mine, skipped, ok: vv.ok };
+}
+
+// 対照表の HTML。withReasons なら金額の下に理由等・証拠も出す（画面で見る一覧表用）
+function compareTableHtml(cols, { withReasons = false, cls = 'list opp-table' } = {}) {
+  const rowNos = [...new Set(cols.flatMap((c) => c.rows.filter((r) => r.amount !== null || (withReasons && r.reason)).map((r) => r.row)))].sort((a, b) => a - b);
   const labelOf = (row) => cols.map((c) => c.rows.find((r) => r.row === row)?.label).find(Boolean) || '';
-  const cell = (n) => `<td class="num">${n === null || n === undefined ? '—' : yen(n)}</td>`;
+  const amt = (n) => (n === null || n === undefined ? '—' : yen(n));
+  const cell = (n, r) => `<td class="num">${amt(n)}${withReasons && r && (r.reason || r.evidence) ? `<div class="why">${esc(r.reason)}${r.evidence ? `（${esc(r.evidence)}）` : ''}</div>` : ''}</td>`;
   const pctCell = (n) => `<td class="num">${pct(n)}</td>`;
   const payRows = [...new Set(cols.flatMap((c) => c.pays.map((p) => p.row)))].sort((a, b) => a - b);
   const payLabel = (row) => cols.map((c) => c.pays.find((p) => p.row === row)?.label).find(Boolean) || '';
-  el.innerHTML = `<div class="scroll"><table class="list opp-table"><thead><tr><th>項目</th>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
-    ${rowNos.map((row) => `<tr><td>${esc(labelOf(row))}</td>${cols.map((c) => cell(c.rows.find((r) => r.row === row)?.amount ?? null)).join('')}</tr>`).join('')}
+  const diffOf = (get) => { if (cols.length < 2) return ''; const xs = cols.map(get).filter((x) => x !== null && x !== undefined); return xs.length >= 2 && new Set(xs).size > 1 ? ' class="diff"' : ''; };
+  return `<div class="scroll"><table class="${cls}"><thead><tr><th>項目</th>${cols.map((c) => `<th${c.mine ? ' class="mine"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
+    ${rowNos.map((row) => `<tr${diffOf((c) => c.rows.find((r) => r.row === row)?.amount ?? null)}><td>${esc(labelOf(row))}</td>${cols.map((c) => { const r = c.rows.find((x) => x.row === row); return cell(r?.amount ?? null, r); }).join('')}</tr>`).join('')}
     <tr class="total"><th>小計</th>${cols.map((c) => cell(c.subtotal)).join('')}</tr>
-    <tr><td>素因減額</td>${cols.map((c) => pctCell(c.predisposition)).join('')}</tr>
-    <tr><td>過失割合（被害者）</td>${cols.map((c) => pctCell(c.negligence)).join('')}</tr>
+    <tr${diffOf((c) => c.predisposition)}><td>素因減額</td>${cols.map((c) => pctCell(c.predisposition)).join('')}</tr>
+    <tr${diffOf((c) => c.negligence)}><td>過失割合（被害者）</td>${cols.map((c) => pctCell(c.negligence)).join('')}</tr>
     <tr class="total"><th>過失相殺後</th>${cols.map((c) => cell(c.afterNeg)).join('')}</tr>
-    ${payRows.map((row) => `<tr><td>${esc(payLabel(row))}</td>${cols.map((c) => cell(c.pays.find((p) => p.row === row)?.amount ?? null)).join('')}</tr>`).join('')}
+    ${payRows.map((row) => `<tr${diffOf((c) => c.pays.find((p) => p.row === row)?.amount ?? null)}><td>${esc(payLabel(row))}</td>${cols.map((c) => { const p = c.pays.find((x) => x.row === row); return cell(p?.amount ?? null, p); }).join('')}</tr>`).join('')}
     <tr class="total"><th>控除後</th>${cols.map((c) => cell(c.afterPay)).join('')}</tr>
-    <tr><td>弁護士費用</td>${cols.map((c) => cell(c.attorney)).join('')}</tr>
+    <tr${diffOf((c) => c.attorney)}><td>弁護士費用</td>${cols.map((c) => cell(c.attorney)).join('')}</tr>
     <tr class="total"><th>合計</th>${cols.map((c) => cell(c.total)).join('')}</tr>
-  </tbody></table></div>
-  ${mine && skipped ? `<p class="msg warn">支払日のない既払金が ${skipped} 件あるので、「こちらの入力」はそれを除いて仮に計算しています。「計算」の画面で支払日を入れてください。</p>` : ''}
-  ${!vv.ok ? '<p class="msg warn">「こちらの入力」は、入力を直すと出ます（「計算」の画面のエラーを確かめてください）。</p>' : ''}
-  ${!state.payments.length ? '<p class="msg warn">「こちらの入力」の損害の填補（既払金）は、「計算」の画面の「既払金・保険給付」に入れたものから計算します。まだ入っていません（相手方の欄から取り込むときは、上の「既払金を取り込む」を使ってください）。</p>' : ''}
-  <p class="hint">読み込んだ欄の金額は、Excel が保存した計算結果か、入力欄から計算し直した額です。「—」は入力がないか、労災・人傷の自動計算の結果がファイルに保存されていないため分からないものです（Excel で開いて保存し直すと読めます）。</p>`;
+  </tbody></table></div>`;
+}
+const compareNotes = ({ mine, skipped, ok }) => `${mine && skipped ? `<p class="msg warn">支払日のない既払金が ${skipped} 件あるので、「こちらの入力」はそれを除いて仮に計算しています。「計算」の画面で支払日を入れてください。</p>` : ''}
+  ${!ok ? '<p class="msg warn">「こちらの入力」は、入力を直すと出ます（「計算」の画面のエラーを確かめてください）。</p>' : ''}
+  ${!state.payments.length ? '<p class="msg warn">「こちらの入力」の損害の填補（既払金）は、「計算」の画面の「既払金・保険給付」に入れたものから計算します。まだ入っていません（相手方の欄から取り込むときは「既払金を取り込む」を使ってください）。</p>' : ''}
+  <p class="hint">読み込んだ欄の金額は、Excel が保存した計算結果か、入力欄から計算し直した額です。「—」は入力がないか、労災・人傷の自動計算の結果がファイルに保存されていないため分からないものです（Excel で開いて保存し直すと読めます）。「こちらの入力」は保存前の今の入力から計算しています。</p>`;
+
+// 項目ごとの対照表（読み込んだ欄 ／ こちらの入力）
+function updateOppTable(v) {
+  const el = $('#opp-table');
+  if (!el || !opp) return;
+  const c = compareCols(v);
+  el.innerHTML = c.cols.length ? compareTableHtml(c.cols) + compareNotes(c) : '';
 }
 
 // 相手方の入力を取り込む
@@ -700,8 +713,11 @@ function showList(mode) {
   const msg = $('#list-msg');
   const say = (cls, text) => { if (msg) msg.innerHTML = `<div class="msg ${cls}">${esc(text)}</div>`; };
   const v = run(state);
-  if (!v.ok) return say('err', `入力を直してください：${v.errors.join(' ')}`);
-  const body = listHtml(buildListSheets(state, v, { today: todayIso() }));
+  if (!v.ok && !opp) return say('err', `入力を直してください：${v.errors.join(' ')}`);
+  // 入力済みの共通書式を読み込んでいるときは、読み込んだ欄と今の入力（保存前）を並べた対照表を先頭に出す
+  const c = opp ? compareCols(v) : null;
+  const compare = c && c.cols.length > 1 ? `<section class="lv-sheet"><h2>主張の対照（読み込んだ「${esc(filled?.name || '')}」と、今の入力）</h2>${compareTableHtml(c.cols, { withReasons: true, cls: 'lv lv-compare' })}${compareNotes(c)}</section>` : '';
+  const body = compare + (v.ok ? listHtml(buildListSheets(state, v, { today: todayIso() })) : `<p class="msg warn">入力に誤りがあるため、このアプリの書式の一覧表は出していません（${esc(v.errors.join(' '))}）。</p>`);
   const head = `<p class="lv-meta">損害額一覧表（hokendaii で作成。${esc(wareki(todayIso()))}時点の入力による）。項目と並びは裁判所公表の共通書式に合わせていますが、共通書式そのものではありません。</p>`;
   if (mode === 'window') {
     // 同じ出所の空のウィンドウに、この画面の CSS を読ませて表を書く（スクリプトは使わない。通信もしない）
