@@ -4,7 +4,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { computeDetail, mergeDamages } from './detail.mjs';
-import { shubunText, COMPARABLE } from './model.mjs';
+import { shubunText, plaintiffClaims, COMPARABLE } from './model.mjs';
 import { shortLabel, formulaText } from './charts.mjs';
 import { pct, wareki } from './format.mjs';
 import { dateSerial } from './xlsx.mjs';
@@ -136,6 +136,10 @@ export function buildListSheets(state, view, opts = {}) {
   rows.push([T('', 'sec'), T('合計', 'sec'), T(r.principal + r.attorney + r.interestArrears + r.fixedInterest, 'numb'), T('', 'sec'), T('', 'sec'), T(`${KS}合計（遅延損害金を除く）`, 'note')]);
   const sh = shubunText(view);
   rows.push([T('請求額（主文の形）', 'text'), T(sh.text + (sh.note ? `（${sh.note}）` : ''), 'text', 5)]);
+  if (r.jinsho) {
+    const ins = plaintiffClaims(view, state)[1];
+    rows.push([T('人身傷害保険会社の請求額（主文の形）', 'text'), T(`${ins.text}（${ins.note}遅延損害金の起算日は U11 案${ins.u11}）`, 'text', 5)]);
+  }
   rows.push(blank());
   rows.push([T('このアプリ（hokendaii）が独自の体裁で作った一覧表です。項目と並びは、裁判所が公表している交通事故訴訟の共通書式に合わせています（共通書式そのものではありません）。金額は計算結果の値で、数式は入っていません。', 'note', W)]);
 
