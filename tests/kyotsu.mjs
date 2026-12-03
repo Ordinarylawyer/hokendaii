@@ -223,9 +223,9 @@ if (fs.existsSync(TEMPLATE)) {
         const x = k2.sides[side];
         assert.ok(x.hasData, `${id} ${side}`);
         assert.equal(x.subtotal, vv.r.damageTotal, `${id} ${side} 小計`);
-        // 共通書式は素因減額・過失相殺を合計額に対して切り捨てるので、費目ごとに計算するアプリと数円ずれることがある
-        assert.ok(Math.abs(x.afterNeg - vv.r.afterNegligence) <= 2, `${id} ${side} 過失相殺後 ${x.afterNeg} ${vv.r.afterNegligence}`);
-        assert.ok(Math.abs(x.afterPay - vv.r.principal) <= 2, `${id} ${side} 控除後 ${x.afterPay} ${vv.r.principal}`);
+        // 減額の欄にアプリの額を書くので、過失相殺後・控除後もアプリの計算と一致する
+        assert.equal(x.afterNeg, vv.r.afterNegligence, `${id} ${side} 過失相殺後`);
+        assert.equal(x.afterPay, vv.r.principal, `${id} ${side} 控除後`);
         assert.equal(x.attorney, vv.r.attorney, `${id} ${side} 弁護士費用`);
         // 既払金として取り込むと、種類ごとの合計が元の入力と同じ
         const byType = (l) => { const o = {}; for (const p of l) o[p.type] = (o[p.type] || 0) + Number(String(p.amount).replace(/,/g, '')); return o; };

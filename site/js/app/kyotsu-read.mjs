@@ -207,8 +207,10 @@ export function readSide(sheets, side, kase, accidentDate) {
   const damageRows = rows.filter((x) => x.amount !== null && x.amount !== undefined);
   const subtotal = damageRows.reduce((s, x) => s + x.amount, 0);
   const pre = Dv(`${S.amount}50`), neg = Dv(`${S.amount}53`);
-  const afterPre = subtotal - Math.floor(subtotal * (isNum(pre) ? pre : 0));
-  const afterNeg = afterPre - Math.floor(afterPre * (isNum(neg) ? neg : 0));
+  // 減額の欄（51・54 行）に値が書かれていれば（このアプリが費目ごとに計算した額など）それを使い、なければ共通書式の式（減額の円未満を切り捨て）で計算する
+  const red51 = amt(51), red54 = amt(54);
+  const afterPre = subtotal + (isNum(red51.v) ? red51.v : -Math.floor(subtotal * (isNum(pre) ? pre : 0)));
+  const afterNeg = afterPre + (isNum(red54.v) ? red54.v : -Math.floor(afterPre * (isNum(neg) ? neg : 0)));
   const pays = [];
   let paysKnown = true;
   for (let r = 56; r <= 67; r++) {
