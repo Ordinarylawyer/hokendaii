@@ -9,6 +9,7 @@ import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
 import { fillWorkbook, buildWorkbook, readSheets } from './xlsx.mjs';
 import { buildListSheets } from './sheet.mjs';
+import { listHtml } from './listview.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
@@ -409,7 +410,7 @@ function secListMain() {
   return `<section class="card">
     <h2>損害額一覧表を保存する</h2>
     <p class="hint">入力と計算の結果を、このアプリ独自の体裁の一覧表（Excel）で保存します。項目と並びは裁判所公表の共通書式に合わせています。共通書式そのものに書き込むときは「共通書式に沿った入力・書き出し」の画面を使います。</p>
-    <p><button type="button" class="btn" data-act="listExport">一覧表を保存する</button></p>
+    <p class="btns"><button type="button" class="btn" data-act="listView" data-mode="dialog">画面で見る（この画面の上に開く）</button><button type="button" class="btn" data-act="listView" data-mode="window">画面で見る（別のウィンドウ）</button><button type="button" class="btn light2" data-act="listExport">Excel で保存する</button></p>
     <div id="list-msg"></div>
   </section>`;
 }
@@ -545,7 +546,7 @@ function secKyotsu() {
   return `<section class="card" id="k-export">
     <h2>損害額一覧表（このアプリの書式）を保存する</h2>
     <p class="hint">共通書式を使わずに、このアプリ独自の体裁の一覧表（Excel）を保存します。項目と並びは共通書式に合わせ、各行に共通書式のどの欄に当たるかを書いています。損害の填補は、選んだ見解による充当（遅延損害金・元本）をそのまま示します。シートは「損害額一覧」「治療費等の明細」（共通書式に沿った入力のとき）「計算の明細」です。</p>
-    <p><button type="button" class="btn" data-act="listExport">一覧表を保存する</button></p>
+    <p class="btns"><button type="button" class="btn" data-act="listView" data-mode="dialog">画面で見る（この画面の上に開く）</button><button type="button" class="btn" data-act="listView" data-mode="window">画面で見る（別のウィンドウ）</button><button type="button" class="btn light2" data-act="listExport">Excel で保存する</button></p>
     <div id="list-msg"></div>
   </section>
   <section class="card">
@@ -675,6 +676,33 @@ async function onTemplateFile(f, slot) {
     templateMsg = `読み込めませんでした：${err.message}`;
   }
   renderForm(); renderResult();
+}
+
+// アプリ独自の損害額一覧表を画面で見る（mode：dialog＝この画面の上に開く／window＝別のウィンドウ）
+function showList(mode) {
+  const msg = $('#list-msg');
+  const say = (cls, text) => { if (msg) msg.innerHTML = `<div class="msg ${cls}">${esc(text)}</div>`; };
+  const v = run(state);
+  if (!v.ok) return say('err', `入力を直してください：${v.errors.join(' ')}`);
+  const body = listHtml(buildListSheets(state, v, { today: todayIso() }));
+  const head = `<p class="lv-meta">損害額一覧表（hokendaii で作成。${esc(wareki(todayIso()))}時点の入力による）。項目と並びは裁判所公表の共通書式に合わせていますが、共通書式そのものではありません。</p>`;
+  if (mode === 'window') {
+    // 同じ出所の空のウィンドウに、この画面の CSS を読ませて表を書く（スクリプトは使わない。通信もしない）
+    const w = window.open('', 'hokendaii-list');
+    if (!w) return say('err', 'ウィンドウを開けませんでした（ポップアップを止める設定になっていないか確かめてください）。「この画面の上に開く」を使うこともできます。');
+    const doc = w.document;
+    doc.open(); doc.write('<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>損害額一覧表 - hokendaii</title></head><body class="lv-window"></body></html>'); doc.close();
+    const link = doc.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('css/app.css', location.href).href; doc.head.appendChild(link);
+    doc.body.innerHTML = `<main class="lv-page">${head}${body}<p class="lv-meta">印刷は、ブラウザの印刷（Ctrl＋P／⌘＋P）を使ってください。入力を変えたときは、元の画面でもう一度「別のウィンドウ」を押すと書き直します。</p></main>`;
+    w.focus();
+    say('ok', '別のウィンドウに一覧表を開きました。');
+    return;
+  }
+  let dlg = $('#list-dialog');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'list-dialog'; dlg.className = 'lv-dialog'; document.body.appendChild(dlg); dlg.addEventListener('click', onClick); }
+  dlg.innerHTML = `<div class="lv-bar"><strong>損害額一覧表</strong><button type="button" class="btn small" data-act="closeListDialog">閉じる</button></div><div class="lv-page">${head}${body}</div>`;
+  dlg.showModal();
+  if (msg) msg.innerHTML = '';
 }
 
 // アプリ独自の損害額一覧表を保存する
@@ -989,6 +1017,8 @@ function onClick(e) {
   if (act === 'useDetail') { state.detail.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'kyotsuExport') { exportKyotsu(); return; }
   if (act === 'listExport') { exportList(); return; }
+  if (act === 'listView') { showList(btn.dataset.mode); return; }
+  if (act === 'closeListDialog') { $('#list-dialog')?.close(); return; }
   if (act === 'closeFilled') { filled = null; opp = null; exportTarget = 'new'; templateMsg = ''; renderForm(); renderResult(); return; }
   if (act === 'oppImport') { importFromOpp(btn.dataset.what, btn.dataset.side); return; }
   if (act === 'forgetTemplate') { forgetTemplate().catch(() => {}); storedTemplate = null; if (template?.stored) template = null; templateMsg = ''; renderForm(); return; }

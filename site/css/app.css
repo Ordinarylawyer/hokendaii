@@ -131,7 +131,28 @@ table.opp-table td, table.opp-table th { white-space: nowrap; }
 .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
 @media (max-width: 700px) { .slots { grid-template-columns: 1fr; } }
 .slot { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
-.slot h3.sub { margin-top: 4px; }
+.slot /* 損害額一覧表（画面で見る） */
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+dialog.lv-dialog { width: min(1100px, 96vw); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
+dialog.lv-dialog::backdrop { background: rgba(16, 42, 67, .45); }
+.lv-bar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: var(--navy); color: #fff; z-index: 1; }
+.lv-bar .btn { background: #fff; color: var(--navy); }
+.lv-page { padding: 10px 16px 16px; }
+body.lv-window { background: #fff; }
+body.lv-window .lv-page { max-width: 1100px; margin: 0 auto; }
+.lv-meta { font-size: 12px; color: var(--sub); }
+.lv-sheet h2 { font-size: 16px; color: var(--navy); border-left: 4px solid #e0a800; padding-left: 8px; margin: 16px 0 6px; }
+table.lv { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.lv td, table.lv th { border: 1px solid #bcccdc; padding: 3px 6px; vertical-align: top; }
+table.lv th.lv-head { background: #e9f2f9; text-align: center; white-space: nowrap; }
+table.lv td.lv-sec { background: #fff3d6; font-weight: 600; }
+table.lv td.lv-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.lv td.lv-b { font-weight: 600; background: #fff3d6; }
+table.lv td.lv-note { color: var(--sub); font-size: 12px; }
+table.lv td.lv-date { white-space: nowrap; }
+table.lv tr.lv-gap td { border: none; height: 8px; }
+@media print { dialog.lv-dialog { max-height: none; } .lv-bar { display: none; } }
+h3.sub { margin-top: 4px; }
 ol.ways { font-size: 13px; margin: 4px 0 8px 1.2em; padding: 0; line-height: 1.7; }
 .target label.check { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0; }
 .target label.check input[type="radio"] { width: auto; margin-top: 4px; flex: none; }
