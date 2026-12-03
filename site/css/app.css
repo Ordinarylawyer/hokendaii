@@ -173,3 +173,10 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
   body, :root { background: #fff; font-size: 11pt; }
   figure { break-inside: avoid; }
 }
+/* よく使う費目のボタン・通院付添費や介護費の入力 */
+.presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.presets .btn { margin: 0; }
+h4.sub2 { font-size: .92rem; margin: 12px 0 4px; color: var(--navy); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 10px; }
+.grid4 > * { min-width: 0; }
+@media (max-width: 720px) { .grid4 { grid-template-columns: 1fr 1fr; } }

@@ -257,6 +257,7 @@ export function readSide(sheets, side, kase, accidentDate) {
     const a = amt(row);
     if (!isNum(a.v) || a.v === 0) continue;
     const label = str(Dv(`E${row}`));
+    if (/将来の給付見込み/.test(reason(row))) continue;   // 介護保険の将来分の見込み（U12 案B）は既払金ではない
     const type = Object.keys(BENEFITS).find((k2) => BENEFITS[k2].label.replace(/（.*$/, '') === label) || 'social_unspecified';
     const m = /(\d{4}-\d{2}-\d{2}) 給付 ([\d,]+)円/.exec(reason(row));
     payments.push({ type, date: m ? m[1] : '', amount: m ? Number(m[2].replace(/,/g, '')) : -a.v, note: type === 'social_unspecified' ? label : '' });

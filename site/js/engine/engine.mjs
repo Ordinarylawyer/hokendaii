@@ -81,7 +81,7 @@ export const BENEFITS = {
   kenpo_ryoyo:      { label: '健保・国保 療養の給付・高額療養費等', group: 'medical', timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: ['H17-06-02'] },
   kenpo_shobyo:     { label: '健保 傷病手当金', group: ['kyugyo', 'negative'], timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: [] },
   kenpo_maiso:      { label: '健保・国保 埋葬料・葬祭費', group: 'funeral', timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: ['H17-06-02'] },
-  kaigo_hoken:      { label: '介護保険 介護給付', group: 'care', timing: 'U6', social: true, order: 'U2', payer: '市町村（介護保険）', issues: ['U2', 'U6'], cases: [] },
+  kaigo_hoken:      { label: '介護保険 介護給付', group: 'care', timing: 'U6', social: true, order: 'U2', payer: '市町村（介護保険）', issues: ['U2', 'U6', 'U12'], cases: ['H05-03-24'] },
   social_unspecified: { label: '社会保険給付（費目を限定せず控除。判決の数字の再現用）', group: 'ALL', timing: 'tort', social: true, order: 'before', payer: '社会保険者', cases: ['H22-09-13'] },
   jinsho:           { label: '人身傷害保険金（人傷一括払の分を含む）', group: 'ALL', timing: 'payment', jinsho: true, payer: '人身傷害保険会社', issues: ['U4', 'U5', 'U7'], cases: ['H24-02-20', 'H24-05-29', 'R04-03-24', 'R05-10-16', 'R07-07-04', 'R07-10-30'] },
   jinsho_jibai_recovery: { label: '人傷会社が自賠責から回収した額（被害者の請求額から引かない）', group: 'NONE', recovery: true, issues: ['U8'], cases: ['R04-03-24', 'R05-10-16', 'TK-R07-08-20'] },   // 人傷社が自賠責から回収（被害者の請求額には影響しない）

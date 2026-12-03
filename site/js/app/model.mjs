@@ -3,7 +3,7 @@ import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTI
 import { DATA } from '../data.mjs';
 import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
-import { emptyCase, emptyDetail, mergeDamages, TRANSPORT_METHODS } from './detail.mjs';
+import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 
 export const VERSION = 1;
@@ -21,7 +21,7 @@ export function emptyState() {
     payments: [],
     options: {
       ...pick(DEFAULT_OPTIONS, ['U1', 'U2', 'U6', 'U9', 'U10', 'application', 'dayCount', 'rounding']),
-      U11: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
+      U11: 'A', U12: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
     case: emptyCase(),
@@ -111,7 +111,15 @@ export function rateOf(state) {
   return legalRate(state.basic.accidentDate);
 }
 
-export function toInput(state) {
+// 介護保険の将来の給付見込み（将来介護費の行ごと。U12 案B で控除する）
+export function careBenefitOf(state) {
+  if (!state.detail?.enabled) return 0;
+  const m = mergedOf(state);
+  if (!m.covered.has('care')) return 0;
+  return computeDetail(state.detail, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 }).careBenefitPV;
+}
+
+export function toInput(state, u12 = state.options.U12) {
   const b = state.basic;
   const input = {
     accidentDate: b.accidentDate,
@@ -125,6 +133,13 @@ export function toInput(state) {
       .filter((p) => p.amount > 0),
   };
   if (b.endDate) input.endDate = b.endDate;
+  // U12 案B：介護保険の将来分の給付見込み（現在の額に直したもの）も、介護保険の給付として控除する。
+  //   給付はまだないので、日付は計算の基準日（なければ症状固定日・事故日）とし、既払金の最後に置く
+  if (u12 === 'B') {
+    const pv = careBenefitOf(state);
+    const date = b.endDate || state.case.fixedDate || b.accidentDate;
+    if (pv > 0) input.payments.push({ date, type: 'kaigo_hoken', amount: pv, _index: state.payments.length, futureCare: true });
+  }
   if (amount(b.jinshoLimit) > 0) input.jinshoLimit = amount(b.jinshoLimit);
   if (amount(b.jinshoCourtStandard) > 0) input.jinshoCourtStandard = amount(b.jinshoCourtStandard);
   if (b.jinshoJibaiStandard !== '' && Number.isFinite(num(b.jinshoJibaiStandard))) input.jinshoJibaiStandard = amount(b.jinshoJibaiStandard);
@@ -183,7 +198,7 @@ export function run(state) {
 }
 
 // 未解決論点の案ごとに結果を比べる（入力に関係する論点だけ）
-export const COMPARABLE = ['U1', 'U2', 'U6', 'U9', 'U10'];
+export const COMPARABLE = ['U1', 'U2', 'U6', 'U9', 'U10', 'U12'];
 // 入力した事例に関係する未解決の論点（画面では、これだけを開いて表示する）
 // 入力の途中（事故日がないなど）でも判定できるよう、state から直接見る
 export function relevantIssueIds(state) {
@@ -199,6 +214,7 @@ export function relevantIssueIds(state) {
   if (amount(state.recovery.fund) > 0) ids.add('U3');
   if (has('jinsho')) { ids.add('U4'); ids.add('U5'); }
   if (kenpo) ids.add('U6');
+  if (careBenefitOf(state) > 0) ids.add('U12');
   if (has('jinsho') && social) ids.add('U7');
   if (has('jinsho_jibai_recovery')) ids.add('U8');
   if (has('pension') && (neg || pre)) ids.add('U9');
@@ -212,7 +228,7 @@ function compareOptions(state, input, rel) {
     if (!rel.has(id)) continue;
     const issue = DATA.issues.find((u) => u.id === id);
     const results = Object.keys(issue.options).map((k) => {
-      const r = compute(input, toOptions(state, { [id]: k }));
+      const r = id === 'U12' ? compute(toInput(state, k), toOptions(state)) : compute(input, toOptions(state, { [id]: k }));
       return { option: k, label: issue.options[k], r, principal: r.principal, interest: (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest, interestPaid: r.interestPaid, total: r.principal + r.attorney + (r.unpaidInterest ?? r.interestArrears) + r.fixedInterest };
     });
     rows.push({ id, title: issue.title, pending: issue.pending, selected: state.options[id], results });
@@ -249,7 +265,7 @@ export function anonymize(state) {
   s.detail.transport.forEach((t) => { t.hospital = alias(t.hospital); t.evidence = ''; t.note = ''; });
   const clr = (x) => { if (x) { x.reason = ''; x.evidence = ''; } };
   ['brace', 'hospMisc', 'hospCare', 'kyugyo', 'ippitsu'].forEach((f) => clr(s.detail[f]));
-  ['medicalOther', 'care', 'otherActive', 'otherPassive', 'solatium'].forEach((f) => s.detail[f].forEach(clr));
+  ['tsukisoi', 'medicalOther', 'carePast', 'careFuture', 'care', 'otherActive', 'otherPassive', 'solatium'].forEach((f) => s.detail[f].forEach(clr));
   return s;
 }
 
@@ -281,6 +297,9 @@ export const ROW_SHAPES = {
   sequelae: { part: '', jibai: '', same: false, claim: '' },   // same：主張する等級が自賠責の認定と同じ
   bills: { hospital: '', ym: '', inDays: '', outDays: '', amount: '', evidence: '', note: '' },
   transport: { hospital: '', method: '公共交通機関', oneWay: '', km: '', perKm: '', days: '', evidence: '', note: '' },   // method：公共交通機関（片道の運賃）／自家用車（片道の距離 × 1km あたりの額）
+  tsukisoi: { label: '', price: '', count: '', reason: '', evidence: '' },   // 通院付添費：日額 × 付添日数（空なら通院日数）
+  carePast: { label: '', unit: '日額', price: '', count: '', start: '', end: '', amount: '', reason: '', evidence: '' },   // 既払介護費：日額×日数／月額×月数／実費（amount）
+  careFuture: { label: '', unit: '日額', price: '', endMode: 'life', endAge: '', benefit: '', selfPay: false, reason: '', evidence: '' },   // 将来介護費：1行が1つの期間。benefit は介護保険の給付見込み（月額。U12 案B）
   medicalOther: { label: '', amount: '', reason: '', evidence: '' },
   care: { label: '', amount: '', reason: '', evidence: '' },
   otherActive: { label: '', amount: '', reason: '', evidence: '' },

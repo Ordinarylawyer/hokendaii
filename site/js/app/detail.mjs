@@ -1,10 +1,19 @@
 // 事案の概要・治療費等・損害項目（共通書式に沿った詳しい入力）と、その計算。
 // 計算は共通書式（裁判所公表。令和8年5月14日版）の自動計算と同じ式にそろえる。DOM を使わないのでテストからも読める。
+import { DATA } from '../data.mjs';
 
 export const MAX = { vehicles: 6, liability: 4, treatments: 24, sequelae: 6, bills: 96, transport: 10, medicalOther: 9, care: 8, otherActive: 5, otherPassive: 4, solatium: 4 };
+// 共通書式の同じ欄を分け合う入力（通院付添費はその他の療養費の欄、既払介護費・将来介護費は介護費の欄）
+export const SHARED = { tsukisoi: 'medicalOther', carePast: 'care', careFuture: 'care' };
 export const SOLATIUM_KINDS = ['通院慰謝料', '入院慰謝料', '入通院慰謝料', '傷害慰謝料', '後遺障害慰謝料', '死亡慰謝料'];
 export const VEHICLE_TYPES = ['普通乗用自動車', '普通貨物自動車', '大型乗用自動車', '大型貨物自動車', '普通自動二輪車', '小型自動二輪車', '原動機付自転車', '自転車', '電動アシスト付き自転車', '歩行者'];
 export const TRANSPORT_METHODS = ['公共交通機関', '自家用車'];
+// よく使うその他積極損害（通院付添費・既払介護費・将来介護費）の単価の単位
+export const CARE_PAST_UNITS = ['日額', '月額', '実費'];
+export const CARE_FUTURE_UNITS = ['日額', '月額', '年額'];
+export const LIFE_BASES = { fixed: '症状固定日', accident: '事故日', manual: '手入力' };
+export const LIFE_TABLE_PICKS = { published: 'その日に公表済みの最新の表', year: 'その年の表' };
+export const LIFE_ROUNDINGS = { floor: '年未満を切り捨て', round: '年未満を四捨五入' };
 export const LIABILITY_BASES = ['民法７０９条', '民法７１５条', '自賠法３条', 'その他'];
 
 export function emptyCase() {
@@ -27,7 +36,8 @@ export function emptyDetail() {
     brace: { amount: '', reason: '', evidence: '' },
     hospMisc: { daily: '', days: '', reason: '', evidence: '' },
     hospCare: { daily: '', days: '', reason: '', evidence: '' },
-    medicalOther: [], care: [], otherActive: [],
+    tsukisoi: [], medicalOther: [], carePast: [], careFuture: [], care: [], otherActive: [],
+    life: { sex: '', basis: 'fixed', pick: 'published', rounding: 'floor', years: '' },
     kyugyo: { periods: [{ end: '', daily: '', mode: '休業期間', days: '', rate: '100' }, { end: '', daily: '', mode: '休業期間', days: '', rate: '' }, { end: '', daily: '', mode: '休業期間', days: '', rate: '' }], reason: '', evidence: '' },
     ippitsu: { periods: [{ income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }], reason: '', evidence: '' },
     otherPassive: [],
@@ -65,6 +75,87 @@ export function visitDays(detail) {
     e.inDays += n(b.inDays); e.outDays += n(b.outDays); map.set(k, e);
   }
   return map;
+}
+
+// 平均余命（簡易生命表）。基準日（症状固定日・事故日）の年齢の平均余命を、選んだ表から引く
+//   pick: published … 基準日に公表済みの最新の表／year … 基準日の年の表（まだない年は、持っている最新の表）
+export function lifeTableFor(date, pick = 'published') {
+  if (!isDate(date)) return null;
+  const ts = DATA.lifeTables.tables;
+  if (pick === 'year') {
+    const y = Number(date.slice(0, 4));
+    return ts.find((t) => t.year === y) || [...ts].reverse().find((t) => t.year < y) || null;
+  }
+  return [...ts].reverse().find((t) => t.published <= date) || null;
+}
+export function lifeExpectancy(life, kase, base) {
+  const l = life || {};
+  const fixedAge = ageAt(kase.birth, kase.fixedDate);
+  if (l.basis === 'manual') {
+    if (l.years === '' || fixedAge === null) return { ok: false, msg: l.years === '' ? '平均余命の年数を入れてください。' : '生年月日と症状固定日を入れてください。' };
+    const years = n(l.years);
+    return { ok: true, manual: true, age: fixedAge, years, endAge: fixedAge + years, text: `平均余命${years}年（症状固定時${fixedAge}歳）` };
+  }
+  const date = l.basis === 'accident' ? base.accidentDate : kase.fixedDate;
+  const basisLabel = LIFE_BASES[l.basis === 'accident' ? 'accident' : 'fixed'];
+  const age = ageAt(kase.birth, date);
+  if (age === null) return { ok: false, msg: `生年月日と${basisLabel}を入れてください。` };
+  if (l.sex !== '男' && l.sex !== '女') return { ok: false, msg: '平均余命を引くため、性別を選んでください。' };
+  const t = lifeTableFor(date, l.pick);
+  if (!t) return { ok: false, msg: `${basisLabel}に公表済みの簡易生命表がありません（持っている表は${DATA.lifeTables.tables[0].label}から）。手入力にしてください。` };
+  const ex = t[l.sex === '男' ? 'male' : 'female'][Math.min(age, 105)];
+  const years = l.rounding === 'round' ? Math.round(ex) : Math.floor(ex);
+  const sameYear = l.pick === 'year' && t.year !== Number(date.slice(0, 4));
+  return {
+    ok: true, table: t, age, ex, years, endAge: age + years, basisLabel,
+    text: `${t.label}（${age}歳・${l.sex}）平均余命${ex.toFixed(2)}年 → ${years}年（${LIFE_ROUNDINGS[l.rounding === 'round' ? 'round' : 'floor']}。${basisLabel}${age}歳から${age + years}歳まで）`,
+    note: sameYear ? `${date.slice(0, 4)}年の表はまだないため、${t.label}を使いました。` : '',
+  };
+}
+
+const yenStr = (v) => `${Number(v).toLocaleString('ja-JP')}円`;
+// 通院付添費：日額 × 付添日数（付添日数が空なら通院日数の合計）
+function tsukisoiRows(detail, outDaysTotal) {
+  return detail.tsukisoi.map((x) => {
+    const days = x.count !== '' && x.count !== undefined ? n(x.count) : outDaysTotal;
+    const amount = Math.floor(n(x.price) * days);
+    const auto = `日額${yenStr(n(x.price))}×${days}日${x.count !== '' && outDaysTotal ? `（通院${outDaysTotal}日のうち付添い${days}日）` : '（通院日数）'}`;
+    return { ...x, label: x.label || '通院付添費', days, amount, autoReason: auto };
+  });
+}
+// 既払介護費（症状固定後から算定日まで）：日額 × 日数（期間から数える）／月額 × 月数／実費
+function carePastRows(detail) {
+  return detail.carePast.map((x) => {
+    const unit = CARE_PAST_UNITS.includes(x.unit) ? x.unit : '日額';
+    if (unit === '実費') return { ...x, unit, label: x.label || '介護費（既払）', amount: n(x.amount), autoReason: `実費${x.start || x.end ? `（${x.start || ''}〜${x.end || ''}）` : ''}` };
+    const count = x.count !== '' && x.count !== undefined ? n(x.count) : (unit === '日額' && isDate(x.start) && isDate(x.end) ? days(x.start, x.end) + 1 : 0);
+    const amount = Math.floor(n(x.price) * count);
+    return { ...x, unit, count, label: x.label || '介護費（既払）', amount, autoReason: `${unit}${yenStr(n(x.price))}×${count}${unit === '日額' ? '日' : 'か月'}${x.start || x.end ? `（${x.start || ''}〜${x.end || ''}）` : ''}` };
+  });
+}
+// 将来介護費：年額（日額×365・月額×12）× ライプニッツ係数（症状固定時を基準に、始期・終期の年齢の係数の差）
+//   1行が1つの期間。1行目の始期は、既払介護費の終わりの日の年齢（なければ症状固定時の年齢）。2行目からは前の行の終期
+//   終期は「平均余命まで」か年齢。介護保険の給付見込み（月額）は、論点 U12 で将来分も控除するときに使う
+export function careFutureRows(detail, kase, base, life) {
+  const fixedAge = ageAt(kase.birth, kase.fixedDate);
+  const pastEnd = detail.carePast.map((x) => x.end).filter(isDate).sort().pop();
+  let startAge = pastEnd ? ageAt(kase.birth, pastEnd) : fixedAge;
+  return detail.careFuture.map((x) => {
+    const unit = CARE_FUTURE_UNITS.includes(x.unit) ? x.unit : '日額';
+    const mult = unit === '日額' ? 365 : unit === '月額' ? 12 : 1;
+    const toLife = x.endMode !== 'age';
+    const endAge = toLife ? (life.ok ? life.endAge : null) : (x.endAge !== '' ? n(x.endAge) : null);
+    const s = startAge;
+    const ok = fixedAge !== null && s !== null && endAge !== null && endAge > s;
+    const coef = ok ? leibniz(base.rate, fixedAge, s, endAge) : 0;
+    const annual = n(x.price) * mult;
+    const amount = Math.floor(annual * coef);
+    const benefitPV = Math.min(amount, Math.floor(n(x.benefit) * 12 * coef));
+    const why = !ok ? (fixedAge === null ? '生年月日と症状固定日を入れてください。' : endAge === null ? (toLife ? life.msg || '平均余命が出せません。' : '終期の年齢を入れてください。') : '終期が始期より後になるようにしてください。') : '';
+    const auto = ok ? `${unit}${yenStr(n(x.price))}${mult > 1 ? `×${mult}` : ''}×${coef.toFixed(4)}（${s}歳から${endAge}歳まで${endAge - s}年のライプニッツ係数${toLife && life.ok ? '。' + life.text : ''}）${x.selfPay ? '。介護保険の自己負担分' : ''}` : '';
+    if (endAge !== null) startAge = endAge;
+    return { ...x, unit, label: x.label || '将来介護費', startAge: s, endAge, years: ok ? endAge - s : 0, coef, annual, amount, benefitPV: ok ? benefitPV : 0, autoReason: auto, error: why };
+  });
 }
 
 // 詳しい入力から、各損害項目の額を計算する
@@ -110,12 +201,25 @@ export function computeDetail(detail, kase, base) {
   const ippitsu = iPeriods.reduce((s, p) => s + p.amount, 0);
 
   const sum = (rows) => rows.reduce((s, r) => s + n(r.amount), 0);
+  const outDaysTotal = [...vd.values()].reduce((s, e) => s + e.outDays, 0);
+  const life = lifeExpectancy(detail.life, kase, base);
+  const tsukisoi = tsukisoiRows(detail, outDaysTotal);
+  const carePast = carePastRows(detail);
+  const careFuture = careFutureRows(detail, kase, base, life);
   const items = {
     bills, brace: n(detail.brace.amount), hospMisc: hospMisc.amount, hospCare: hospCare.amount, transport,
-    medicalOther: sum(detail.medicalOther), care: sum(detail.care), otherActive: sum(detail.otherActive),
+    medicalOther: sum(tsukisoi) + sum(detail.medicalOther), care: sum(carePast) + sum(careFuture) + sum(detail.care), otherActive: sum(detail.otherActive),
     kyugyo, ippitsu, otherPassive: sum(detail.otherPassive), solatium: sum(detail.solatium),
   };
-  return { items, transportRows, hospMisc, hospCare, inDaysTotal, kPeriods, iPeriods, fixedAge, total: Object.values(items).reduce((s, v) => s + v, 0) };
+  // 共通書式の欄ごとの行（その他の療養費・介護費は、よく使う費目の行を先に、自由に入れた行をその後に）
+  const reasonOf = (x) => x.reason || x.autoReason || '';
+  const lists = {
+    medicalOther: [...tsukisoi.map((x) => ({ ...x, reason: reasonOf(x) })), ...detail.medicalOther],
+    care: [...carePast.map((x) => ({ ...x, reason: reasonOf(x) })), ...careFuture.map((x) => ({ ...x, reason: reasonOf(x) })), ...detail.care],
+    otherActive: detail.otherActive,
+  };
+  const careBenefitPV = careFuture.reduce((s, x) => s + x.benefitPV, 0);
+  return { items, transportRows, hospMisc, hospCare, inDaysTotal, outDaysTotal, kPeriods, iPeriods, fixedAge, life, tsukisoi, carePast, careFuture, careBenefitPV, lists, total: Object.values(items).reduce((s, v) => s + v, 0) };
 }
 
 // 計算エンジンの費目グループに振り分ける
@@ -129,8 +233,8 @@ export function toDamages(detail, kase, base) {
   add('medical_other', '入院雑費', c.items.hospMisc);
   add('medical_other', '入院付添費', c.items.hospCare);
   add('medical_other', '通院交通費', c.items.transport);
-  for (const r of detail.medicalOther) add('medical_other', r.label || 'その他の療養費', n(r.amount));
-  for (const r of detail.care) add('care', r.label || '介護費', n(r.amount));
+  for (const r of c.lists.medicalOther) add('medical_other', r.label || 'その他の療養費', n(r.amount));
+  for (const r of c.lists.care) add('care', r.label || '介護費', n(r.amount));
   for (const r of detail.otherActive) add(/葬儀|葬祭/.test(r.label || '') ? 'funeral' : 'other', r.label || 'その他積極損害', n(r.amount));
   add('kyugyo', '休業損害', c.items.kyugyo);
   add('ippitsu', '逸失利益', c.items.ippitsu);

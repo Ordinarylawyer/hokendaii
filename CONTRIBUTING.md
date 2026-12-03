@@ -22,6 +22,7 @@
 | 共通書式への書き出し（どのセルに何を書くか） | `site/js/app/kyotsu.mjs`（Excel の読み書きは `site/js/app/xlsx.mjs`、空の共通書式をブラウザに覚えるのは `site/js/app/store.mjs`。テストは `tests/kyotsu.mjs`） |
 | アイコン・ソーシャルプレビュー | `tools/icon/icon.svg`・`social-preview.svg` を直し、`sh tools/render-images.sh` で PNG を作り直す |
 | 判例・条文・未解決の論点・自賠責の保険金額・法定利率 | `data/*.json` を直してから `node tools/build-data.mjs` で `site/js/data.mjs` を作り直す（作り直していないとテストが失敗する） |
+| 簡易生命表（平均余命） | 新しい年の表が公表されたら（毎年7月ごろ）、`tools/stats/life_tables.py` の `YEARS` にその年（ページ・ファイル・公表日）を足し、各年の Excel を落として `python3 tools/stats/life_tables.py <フォルダ> > data/life_tables.json`、`node tools/build-data.mjs`。数値は厚生労働省「簡易生命表」による（出典を記載） |
 | 計算の考え方 | `docs/spec.md`（計算を変えるときは一緒に直す） |
 
 ## 手順（Pull Request）
