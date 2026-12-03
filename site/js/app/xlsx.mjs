@@ -230,3 +230,66 @@ export async function buildWorkbook(JSZip, sheets) {
   sheets.forEach((s, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)));
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
+
+// ---------- 既存の .xlsx を読む ----------
+// { シート名: { 'F8': { v, f } } }。v は値（数・文字・真偽。数式のセルは保存されている計算結果。なければ null）、f は数式（なければ null）
+const XML_UNESC = (s) => unescXml(s);
+function sharedStrings(xml) {
+  if (!xml) return [];
+  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => XML_UNESC(t[1])).join(''));
+}
+function parseCells(xml, sst) {
+  const out = {};
+  const shared = new Map();   // 共有数式：si → { ref, f }
+  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const attrs = m[1], body = m[2] || '';
+    const ref = /\br="([A-Z]+\d+)"/.exec(attrs)?.[1];
+    if (!ref) continue;
+    const t = /\bt="([^"]+)"/.exec(attrs)?.[1] || 'n';
+    let f = null;
+    const fm = /<f\b([^>]*)(?:\/>|>([\s\S]*?)<\/f>)/.exec(body);
+    if (fm) {
+      const si = /\bsi="(\d+)"/.exec(fm[1])?.[1];
+      if (fm[2] !== undefined && fm[2] !== '') {
+        f = XML_UNESC(fm[2]);
+        if (si !== undefined) shared.set(si, { ref, f });
+      } else if (si !== undefined && shared.has(si)) {
+        const base = shared.get(si);
+        const [, bc, br] = /^([A-Z]+)(\d+)$/.exec(base.ref);
+        const [, cc, cr] = /^([A-Z]+)(\d+)$/.exec(ref);
+        f = shiftFormula(base.f, Number(cr) - Number(br), colNum(cc) - colNum(bc));
+      }
+    }
+    let v = null;
+    if (t === 'inlineStr') v = [...body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((x) => XML_UNESC(x[1])).join('');
+    else {
+      const vm = /<v>([\s\S]*?)<\/v>/.exec(body);
+      if (vm) {
+        if (t === 's') v = sst[Number(vm[1])] ?? '';
+        else if (t === 'str' || t === 'e') v = t === 'e' ? null : XML_UNESC(vm[1]);
+        else if (t === 'b') v = vm[1] === '1';
+        else v = Number(vm[1]);
+      }
+    }
+    if (v === '' ) v = null;
+    if (v !== null || f) out[ref] = { v, f };
+  }
+  return out;
+}
+export async function readSheets(JSZip, data, names) {
+  const zip = await JSZip.loadAsync(data);
+  const sst = sharedStrings(await zip.file('xl/sharedStrings.xml')?.async('string'));
+  const out = {};
+  for (const name of names) {
+    const path = await sheetPath(zip, name);
+    out[name] = path ? parseCells(await zip.file(path).async('string'), sst) : null;
+  }
+  return out;
+}
+
+// Excel の日付の値（シリアル値）→ 'YYYY-MM-DD'
+export function serialDate(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 1) return '';
+  const t = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000);
+  return t.toISOString().slice(0, 10);
+}

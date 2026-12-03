@@ -122,6 +122,12 @@ tr.unused input, tr.unused select { color: var(--sub); text-decoration: line-thr
 .tag { display: block; font-size: 11px; color: #8a5a00; margin-top: 2px; }
 label.check.inline { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; margin: 0; font-size: 13px; }
 table.rows.grid input:disabled, table.rows.grid select:disabled { background: #eef2f6; color: var(--sub); }
+ul.opp { list-style: none; margin: 4px 0 8px; padding: 6px 10px; background: #fff8e6; border-left: 3px solid #e0a800; font-size: 13px; }
+ul.opp li { margin: 2px 0; }
+ul.opp .who { display: inline-block; min-width: 7.5em; color: #8a5a00; font-size: 12px; }
+.opp-box { border: 1px solid #e0c46c; background: #fffdf5; border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.opp-box .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+table.opp-table td, table.opp-table th { white-space: nowrap; }
 h3.sub { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
 .msg.info { background: #eef4fb; color: var(--ink); border: 1px solid #bcd3ea; font-size: 13px; line-height: 1.7; }
 .msg.ok { background: #e6f2ea; color: #1f6b41; border: 1px solid #9fd0b2; }

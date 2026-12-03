@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
 import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
 import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
+import { readKyotsu, readSide, applyWrites } from '../site/js/app/kyotsu-read.mjs';
+import { readSheets } from '../site/js/app/xlsx.mjs';
+import { SHEETS } from '../site/js/app/kyotsu.mjs';
 import { buildWorkbook, setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
 import { run, stateFromExample, mergedOf, normalize } from '../site/js/app/model.mjs';
@@ -160,6 +163,28 @@ await t('自家用車の通院交通費・後遺障害の「自賠責認定と�
   assert.deepEqual(old.case.sequelae[0], { part: '頚部痛', jibai: '14級9号', same: true, claim: '' });
 });
 
+await t('読み込み：原告側の欄を写す式をたどり、例示の文字は入力としない', () => {
+  const sheets = {
+    [SHEETS.damages]: {
+      F8: { v: 30000, f: null }, G8: { v: 'コルセット', f: null },
+      L8: { v: null, f: 'IF($F8="","",$F8)' },          // 試算1：原告側の欄を写すだけ
+      I8: { v: 20000, f: null }, J8: { v: '必要性を争う', f: null },
+      G7: { v: '治療費等集計表のとおり', f: null },       // 例示
+      J59: { v: 0, f: 'I203' },                          // 他の行を参照する式（理由等として読まない）
+    },
+    [SHEETS.bills]: {}, [SHEETS.case]: { E11: { v: 44927, f: null }, D4: { v: '原告　○○', f: null } },
+  };
+  const k = readKyotsu(sheets);
+  assert.equal(k.caseHasData, false); assert.equal(k.accidentDate, '');
+  assert.equal(k.sides.plaintiff.rows.find((r) => r.row === 8).amount, 30000);
+  assert.equal(k.sides.trial1.rows.find((r) => r.row === 8).amount, 30000);
+  assert.equal(k.sides.trial1.hasData, false);                                  // 写しているだけの欄は入力なし
+  const def = k.sides.defendant;
+  assert.equal(def.hasData, true); assert.equal(def.rows.find((r) => r.row === 8).reason, '必要性を争う');
+  assert.equal(k.sides.plaintiff.rows.find((r) => r.row === 7).reason, '');    // 例示の文字は読まない
+  assert.equal(def.rows.find((r) => r.row === 59), undefined);
+});
+
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);
 if (fs.existsSync(TEMPLATE)) {
   await t('実物の共通書式に書き込める（tests/local/kyotsu.xlsx）', async () => {
@@ -171,6 +196,28 @@ if (fs.existsSync(TEMPLATE)) {
     assert.match(await zip.file('xl/workbook.xml').async('string'), /fullCalcOnLoad="1"/);
     const all = (await Promise.all(Object.keys(zip.files).filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/.test(p)).map((p) => zip.file(p).async('string')))).join('');
     assert.match(all, /<c r="F60"[^>]*><v>-563949<\/v><\/c>/);
+    // 書き込んだ共通書式を読み直すと、欄ごとの小計・過失相殺後・控除後・合計がアプリの計算と一致する
+    const blankSheets = await readSheets(JSZip, fs.readFileSync(TEMPLATE), Object.values(SHEETS));
+    assert.equal(readKyotsu(blankSheets).caseHasData, false);
+    assert.deepEqual(Object.values(readKyotsu(blankSheets).sides).filter((x) => x.hasData), []);
+    for (const id of ['kyotsu-detail', 'fictional', 'common-death', 'pre-pension', 'common-whiplash']) {
+      for (const side of ['plaintiff', 'defendant', 'trial3']) {
+        const st = stateFromExample(EXAMPLES.find((e) => e.id === id)), vv = run(st);
+        const k2 = readKyotsu(await readSheets(JSZip, await fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), buildWrites(st, vv, { side, override: true, writeCase: true }).cells), Object.values(SHEETS)));
+        const x = k2.sides[side];
+        assert.ok(x.hasData, `${id} ${side}`);
+        assert.equal(x.subtotal, vv.r.damageTotal, `${id} ${side} 小計`);
+        assert.equal(x.afterNeg, vv.r.afterNegligence, `${id} ${side} 過失相殺後`);
+        assert.equal(x.afterPay, vv.r.principal, `${id} ${side} 控除後`);
+        assert.equal(x.attorney, vv.r.attorney, `${id} ${side} 弁護士費用`);
+        assert.equal(k2.case.plaintiff, st.case.plaintiff); assert.equal(k2.case.birth, st.case.birth); assert.equal(k2.accidentDate, st.basic.accidentDate);
+        // 読んだ明細から計算し直しても、共通書式に沿った入力の損害額は同じ
+        const st2 = JSON.parse(JSON.stringify(st)); st2.detail = { ...x.detail, enabled: true }; st2.damages = [];
+        const m1 = mergedOf(st), m2 = mergedOf(st2);
+        const sum = (l) => l.reduce((a, y) => a + Number(y.amount), 0);
+        assert.equal(sum(m2.detail), sum(m1.detail), `${id} ${side} 明細`);
+      }
+    }
     // 空の共通書式は覚えてよい。書き込んだものは覚えない
     const blank = await checkTemplate(JSZip, fs.readFileSync(TEMPLATE));
     assert.ok(blank.ok && blank.blank, JSON.stringify(blank));
