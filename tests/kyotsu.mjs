@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
 import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
 import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
+import { listHtml } from '../site/js/app/listview.mjs';
 import { readKyotsu, readSide, applyWrites } from '../site/js/app/kyotsu-read.mjs';
 import { readSheets } from '../site/js/app/xlsx.mjs';
 import { SHEETS } from '../site/js/app/kyotsu.mjs';
@@ -183,6 +184,21 @@ await t('読み込み：原告側の欄を写す式をたどり、例示の文�
   assert.equal(def.hasData, true); assert.equal(def.rows.find((r) => r.row === 8).reason, '必要性を争う');
   assert.equal(k.sides.plaintiff.rows.find((r) => r.row === 7).reason, '');    // 例示の文字は読まない
   assert.equal(def.rows.find((r) => r.row === 59), undefined);
+});
+
+await t('独自の一覧表を画面で見る HTML', () => {
+  for (const id of ['kyotsu-detail', 'fictional', 'R05-10-16']) {
+    const s = stateFromExample(EXAMPLES.find((e) => e.id === id)), v = run(s);
+    const html = listHtml(buildListSheets(s, v, { today: '2026-12-03' }));
+    assert.doesNotMatch(html, /undefined|NaN|\[object/, id);
+    assert.ok(html.includes(v.r.principal.toLocaleString('ja-JP')), `${id} 残元本`);
+    assert.doesNotMatch(html, /\sstyle="|<script/i, `${id} style 属性・スクリプトを使わない`);
+    // どの行も表の幅で終わる（列の数がそろう）
+    for (const table of html.match(/<table class="lv">[\s\S]*?<\/table>/g)) {
+      const widths = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<t[dh]([^>]*)>/g)].reduce((n, c) => n + Number(/colspan="(\d+)"/.exec(c[1])?.[1] || 1), 0));
+      assert.equal(new Set(widths).size, 1, `${id} 列の数 ${[...new Set(widths)]}`);
+    }
+  }
 });
 
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);
