@@ -101,7 +101,7 @@ export function buildListSheets(state, view, opts = {}) {
     ['被害者の過失割合', pct(input.negligence)],
     ['素因減額', pct(input.predisposition)],
     ['未解決の論点の案', [...COMPARABLE, 'U11'].map((id) => `${id} 案${state.options[id]}`).join('、')],
-    ['充当の方法（初期値）', { legal: '法定充当（遅延損害金 → 元本）', principal_plus_interest: '元本充当（確定遅延損害金を別に請求）', principal_waive: '元本充当（充当額の遅延損害金は請求しない）' }[o.application] || ''],
+    ...[['自賠責の充当の方法（初期値）', o.application], ['任意保険の内払の充当の方法（初期値）', state.options.applicationNini]].map(([l, k]) => [l, { legal: '法定充当（遅延損害金 → 元本）', principal_plus_interest: '元本充当（確定遅延損害金を別に請求）', principal_waive: '元本充当（充当額の遅延損害金は請求しない）' }[k] || '']),
   ];
   for (const [label, v] of pre) rows.push([T(label, 'text'), T(v, 'text', 4)]);
   rows.push(blank());

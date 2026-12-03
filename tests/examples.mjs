@@ -128,5 +128,21 @@ t('主文の形：遅延損害金が付く額が請求額と同じなら「同�
   // 弁護士費用なし・法定充当なし
   assert.equal(sh('common-kenpo'), '722,000円及び同額に対する令和6年11月15日から支払済みまで年3パーセントの割合による金員');
 });
+t('任意保険の内払の充当の初期値は元本充当（遅延損害金は請求しない）、自賠責は法定充当。前の版の保存データは前の扱いのまま', () => {
+  const s = emptyState();
+  Object.assign(s.basic, { accidentDate: '2024-01-10', endDate: '2025-01-10' });
+  s.damages = [{ group: 'solatium', label: '', amount: '1000000' }];
+  s.payments = [{ date: '2024-07-10', type: 'nini', amount: '300000', application: '', note: '', niniKind: 'other' }, { date: '2024-07-10', type: 'jibai', amount: '200000', application: '', note: '' }];
+  assert.deepEqual([s.options.application, s.options.applicationNini], ['legal', 'principal_waive']);
+  const r = run(s).r;
+  // 任意保険 30万円は事故日に遡って元本から引き、自賠責 20万円は 70万円の 182日分の遅延損害金 10,471円に先に充てる（手計算）
+  assert.deepEqual([r.interestPaid, r.principal], [10471, 510471]);
+  s.options.applicationNini = 'legal';
+  assert.equal(run(s).r.interestPaid, 14958);   // 100万円 × 3% × 182日 / 365 ＝ 14,958円を任意保険の支払で先に払う
+  const old = JSON.parse(JSON.stringify(emptyState())); delete old.options.applicationNini; old.options.application = 'legal';
+  assert.equal(normalize(old).options.applicationNini, 'legal');
+  s.options.applicationNini = 'principal_waive'; s.payments[0].application = 'legal';   // 支払ごとの指定が優先
+  assert.equal(run(s).r.interestPaid, 14958);
+});
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

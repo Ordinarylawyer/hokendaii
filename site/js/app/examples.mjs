@@ -19,8 +19,8 @@ export const EXAMPLES = [
         { group: 'solatium', label: '傷害慰謝料', amount: '890000' },
       ],
       payments: [
-        { date: '2024-12-25', type: 'nini', amount: '200000', application: '', note: '休業損害の内払' },
-        { date: '2025-01-31', type: 'nini', amount: '600000', application: '', note: '治療費（病院へ直接払い）' },
+        { date: '2024-12-25', type: 'nini', amount: '200000', application: 'legal', note: '休業損害の内払' },
+        { date: '2025-01-31', type: 'nini', amount: '600000', application: 'legal', note: '治療費（病院へ直接払い）' },
       ],
       options: { attorneyMode: 'rate', attorneyPercent: '10' },
     }),
@@ -122,7 +122,7 @@ export const EXAMPLES = [
       payments: [
         { date: '2024-12-20', type: 'rosai_ryoyo', amount: '1800000', application: '', note: '' },
         { date: '2024-12-20', type: 'rosai_kyugyo', amount: '1440000', application: '', note: '' },
-        { date: '2025-03-14', type: 'nini', amount: '500000', application: '', note: '' },
+        { date: '2025-03-14', type: 'nini', amount: '500000', application: 'legal', note: '' },
         { date: '2025-09-30', type: 'jibai', amount: '2240000', application: '', note: '' },
         { date: '2025-11-28', type: 'rosai_shogai', amount: '1560000', application: '', note: '' },
       ],

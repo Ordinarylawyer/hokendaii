@@ -21,6 +21,9 @@ export function emptyState() {
     payments: [],
     options: {
       ...pick(DEFAULT_OPTIONS, ['U1', 'U2', 'U6', 'U9', 'U10', 'application', 'dayCount', 'rounding']),
+      // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）。
+      // 自賠責は options.application（初期値は法定充当）
+      applicationNini: 'principal_waive',
       U11: 'A', U12: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
@@ -129,7 +132,7 @@ export function toInput(state, u12 = state.options.U12) {
     predispositionClause: !!b.predispositionClause,
     damages: damagesOf(state).filter((d) => amount(d.amount) > 0).map((d) => ({ item: d.label || GROUPS[d.group], group: d.group, amount: amount(d.amount) })),
     payments: state.payments
-      .map((p, i) => ({ date: p.date, type: p.type, amount: amount(p.amount), application: p.application || undefined, _index: i }))
+      .map((p, i) => ({ date: p.date, type: p.type, amount: amount(p.amount), application: p.application || (p.type === 'nini' ? state.options.applicationNini : undefined) || undefined, _index: i }))
       .filter((p) => p.amount > 0),
   };
   if (b.endDate) input.endDate = b.endDate;
@@ -275,6 +278,9 @@ export function normalize(obj) {
   if (!obj || typeof obj !== 'object') throw new Error('JSON の形が正しくありません。');
   const s = { ...base, version: VERSION };
   for (const k of ['meta', 'basic', 'options', 'recovery']) s[k] = { ...base[k], ...pickKnown(obj[k], base[k]) };
+  // 前の版の保存データ（任意保険の初期値の欄がない）は、自賠責と同じ初期値で計算していたので、それに合わせる
+  if (obj.options && typeof obj.options === 'object' && !('applicationNini' in obj.options)) s.options.applicationNini = s.options.application;
+  for (const k of ['application', 'applicationNini']) if (!['legal', 'principal_plus_interest', 'principal_waive'].includes(s.options[k])) s.options[k] = base.options[k];
   s.case = deepNormalize(obj.case, base.case);
   s.detail = deepNormalize(obj.detail, base.detail);
   // 前の版の「自賠責認定と同じ」の文字は、チェックに置き換える

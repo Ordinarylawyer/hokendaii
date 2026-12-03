@@ -436,7 +436,7 @@ function secPayments() {
         <label class="wide">${swatch(colorOf(p.type))}種類<select data-path="payments.${i}.type" data-rerender="1">${PAY_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((k) => opt(k, BENEFITS[k].label, p.type)).join('')}</optgroup>`).join('')}</select></label>
         <label>金額（円）<input data-path="payments.${i}.amount" inputmode="numeric" class="num" value="${esc(p.amount)}"></label>
       </div>
-      ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${APPLICATION[o.application]}）`, p.application)}${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
+      ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${APPLICATION[p.type === 'nini' ? o.applicationNini : o.application]}）`, p.application)}${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
       ${p.type === 'nini' ? `<label>共通書式の欄<select data-path="payments.${i}.niniKind">${opt('treatment', '任意保険金（治療費）', p.niniKind)}${opt('other', '任意保険金（その他）', p.niniKind)}</select></label>` : ''}
       ${PAY_HINT[p.type] && state.payments.findIndex((q) => q.type === p.type) === i ? `<p class="hint">${PAY_HINT[p.type]}</p>` : ''}
       <div class="row-end"><input data-path="payments.${i}.note" value="${esc(p.note)}" placeholder="メモ" aria-label="メモ"><button class="x" data-act="delPayment" data-i="${i}" aria-label="この支払を消す">×</button></div>
@@ -485,8 +485,9 @@ function secMethod() {
   const o = state.options;
   return `<section class="card">
     <h2>計算方法</h2>
-    <label>自賠責・任意保険の充当（初期値）<select data-path="options.application" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.application)).join('')}</select></label>
-    <p class="hint">自賠責・任意保険の支払は、遅延損害金から先に充当するのが原則です（最判平成16年12月20日、民法489条1項）。被害者側が元本だけに充当して請求する例もあります（最判平成22年9月13日の判例解説の分類）。</p>
+    <label>自賠責の充当（初期値）<select data-path="options.application" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.application)).join('')}</select></label>
+    <label>任意保険の内払の充当（初期値）<select data-path="options.applicationNini" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.applicationNini)).join('')}</select></label>
+    <p class="hint">自賠責の支払は、遅延損害金から先に充当します（最判平成16年12月20日、民法489条1項）。任意保険の内払は、元本に充当し、その部分の遅延損害金を免除する黙示の合意を認める扱いを初期値にしています（最判平成22年9月13日の事案では、この合意が前提とされています）。合意があったかどうかは事実認定の問題なので、法定充当に切り替えられます。支払ごとにも選べます。</p>
     <label>遅延損害金の日数の数え方<select data-path="options.dayCount">${Object.entries(DAYCOUNT).map(([k, v]) => opt(k, v, o.dayCount)).join('')}</select></label>
     <label>素因減額・過失相殺の円未満<select data-path="options.rounding">${opt('round', '四捨五入', o.rounding)}${opt('floor', '切り捨て', o.rounding)}</select></label>
     <div class="grid2">
@@ -1110,7 +1111,7 @@ function reportUrl(v) {
     `費目：${[...new Set(v.input.damages.map((d) => GROUPS[d.group]))].join('・')}`,
     `過失相殺：${v.input.negligence ? 'あり' : 'なし'}／素因減額：${v.input.predisposition ? 'あり' : 'なし'}`,
     `選んだ案：${COMPARABLE.map((id) => `${id}=${o[id]}`).join(' ')} U11=${o.U11}`,
-    `充当：${o.application}／日数：${o.dayCount}／端数：${o.rounding}`,
+    `充当：自賠責 ${o.application}・任意保険 ${o.applicationNini}／日数：${o.dayCount}／端数：${o.rounding}`,
   ].join('\n');
   return `${REPO}/issues/new?template=report.yml&target=${encodeURIComponent(target)}`;
 }
