@@ -5,7 +5,9 @@ import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
 import { shubunText, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
 // 架空の設例の期待値（手計算で確かめた値。U10 は初期値の案B：療養給付は治療費と通院交通費等の療養関連費から引く）
-const FICTIONAL = { afterNegligence: 12120000, interestPaid: 352747, principal: 5172747, unpaidInterest: 181117, attorney: 517274 };
+// 手計算：過失相殺後 1212万円 − 労災（療養 156万円・休業 144万円）− 任意保険 50万円（元本充当＋免除）＝ 862万円。
+//   自賠責 224万円は 862万円 × 3% × 477日 / 365 ＝ 337,951円に先に充て、残りを元本に。労災の障害給付 156万円を引いて 5,157,951円
+const FICTIONAL = { afterNegligence: 12120000, interestPaid: 337951, principal: 5157951, unpaidInterest: 180598, attorney: 515795 };
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  NG  ', name); console.log(e.message); } };
@@ -127,6 +129,22 @@ t('主文の形：遅延損害金が付く額が請求額と同じなら「同�
   assert.match(sh('R04-03-24'), /^1,563,978円及びうち1,407,804円に対する平成30年5月31日から、うち140,000円に対する平成29年4月25日から各/);
   // 弁護士費用なし・法定充当なし
   assert.equal(sh('common-kenpo'), '722,000円及び同額に対する令和6年11月15日から支払済みまで年3パーセントの割合による金員');
+});
+t('任意保険の内払の充当の初期値は元本充当（遅延損害金は請求しない）、自賠責は法定充当。前の版の保存データは前の扱いのまま', () => {
+  const s = emptyState();
+  Object.assign(s.basic, { accidentDate: '2024-01-10', endDate: '2025-01-10' });
+  s.damages = [{ group: 'solatium', label: '', amount: '1000000' }];
+  s.payments = [{ date: '2024-07-10', type: 'nini', amount: '300000', application: '', note: '', niniKind: 'other' }, { date: '2024-07-10', type: 'jibai', amount: '200000', application: '', note: '' }];
+  assert.deepEqual([s.options.application, s.options.applicationNini], ['legal', 'principal_waive']);
+  const r = run(s).r;
+  // 任意保険 30万円は事故日に遡って元本から引き、自賠責 20万円は 70万円の 182日分の遅延損害金 10,471円に先に充てる（手計算）
+  assert.deepEqual([r.interestPaid, r.principal], [10471, 510471]);
+  s.options.applicationNini = 'legal';
+  assert.equal(run(s).r.interestPaid, 14958);   // 100万円 × 3% × 182日 / 365 ＝ 14,958円を任意保険の支払で先に払う
+  const old = JSON.parse(JSON.stringify(emptyState())); delete old.options.applicationNini; old.options.application = 'legal';
+  assert.equal(normalize(old).options.applicationNini, 'legal');
+  s.options.applicationNini = 'principal_waive'; s.payments[0].application = 'legal';   // 支払ごとの指定が優先
+  assert.equal(run(s).r.interestPaid, 14958);
 });
 console.log(`examples: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

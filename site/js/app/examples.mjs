@@ -9,7 +9,7 @@ export const EXAMPLES = [
     id: 'common-whiplash',
     group: 'common',
     title: 'むち打ち（傷害のみ）・任意保険の一括対応',
-    note: '架空の事例です。加害者の任意保険会社が治療費を病院に直接払い、休業損害を内払いした後の残額を計算します。一括対応で任意保険会社が払った分は、自賠責の分を含めて「任意保険」として入れます（任意保険会社が後で自賠責から回収しても、被害者の請求額は変わりません）。内払は法定充当（遅延損害金から先に充当）にしています。',
+    note: '架空の事例です。加害者の任意保険会社が治療費を病院に直接払い、休業損害を内払いした後の残額を計算します。一括対応で任意保険会社が払った分は、自賠責の分を含めて「任意保険」として入れます（任意保険会社が後で自賠責から回収しても、被害者の請求額は変わりません）。内払は、元本に充当し、その部分の遅延損害金は請求しない扱い（元本充当と遅延損害金免除の黙示の合意。計算方法の初期値）にしています。',
     state: st({
       basic: { accidentDate: '2024-09-02', ratePercent: '', endDate: '2026-03-31', predispositionPercent: '', negligencePercent: '10' },
       damages: [
@@ -24,7 +24,7 @@ export const EXAMPLES = [
       ],
       options: { attorneyMode: 'rate', attorneyPercent: '10' },
     }),
-    expect: { afterNegligence: 1728000, interestPaid: 20887, principal: 948887, unpaidInterest: 33068, attorney: 94888 },   // 手計算で確かめた値
+    expect: { afterNegligence: 1728000, interestPaid: 0, principal: 928000, unpaidInterest: 43857, attorney: 92800 },   // 手計算で確かめた値（92万8000円 × 3% × 575日 / 365 ＝ 43,857円）
   },
   {
     id: 'common-himoku',
@@ -109,7 +109,7 @@ export const EXAMPLES = [
     id: 'fictional',
     group: 'common',
     title: '通勤中の事故（労災・自賠責・任意保険）・後遺障害12級',
-    note: '架空の数字です。費目拘束（労災の療養給付のうち過失相殺後の治療費・入院雑費・通院交通費を超える分は慰謝料等から引かない。U10 は案B）、労災の控除前相殺、自賠責・任意保険の法定充当を見るための例です。',
+    note: '架空の数字です。費目拘束（労災の療養給付のうち過失相殺後の治療費・入院雑費・通院交通費を超える分は慰謝料等から引かない。U10 は案B）、労災の控除前相殺、自賠責の法定充当（任意保険の内払は元本充当）を見るための例です。',
     state: st({
       basic: { accidentDate: '2024-06-10', ratePercent: '', endDate: '2026-11-30', predispositionPercent: '', negligencePercent: '20', jinshoLimit: '', jinshoCourtStandard: '', predispositionClause: false },
       damages: [
