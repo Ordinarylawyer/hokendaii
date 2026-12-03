@@ -200,22 +200,26 @@ if (fs.existsSync(TEMPLATE)) {
     const blankSheets = await readSheets(JSZip, fs.readFileSync(TEMPLATE), Object.values(SHEETS));
     assert.equal(readKyotsu(blankSheets).caseHasData, false);
     assert.deepEqual(Object.values(readKyotsu(blankSheets).sides).filter((x) => x.hasData), []);
-    for (const id of ['kyotsu-detail', 'fictional', 'common-death', 'pre-pension', 'common-whiplash']) {
+    for (const id of ['kyotsu-detail', 'fictional', 'common-death', 'pre-pension', 'common-whiplash', 'H24-02-20', 'R05-10-16']) {
       for (const side of ['plaintiff', 'defendant', 'trial3']) {
         const st = stateFromExample(EXAMPLES.find((e) => e.id === id)), vv = run(st);
         const k2 = readKyotsu(await readSheets(JSZip, await fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), buildWrites(st, vv, { side, override: true, writeCase: true }).cells), Object.values(SHEETS)));
         const x = k2.sides[side];
         assert.ok(x.hasData, `${id} ${side}`);
         assert.equal(x.subtotal, vv.r.damageTotal, `${id} ${side} 小計`);
-        assert.equal(x.afterNeg, vv.r.afterNegligence, `${id} ${side} 過失相殺後`);
-        assert.equal(x.afterPay, vv.r.principal, `${id} ${side} 控除後`);
+        // 共通書式は素因減額・過失相殺を合計額に対して切り捨てるので、費目ごとに計算するアプリと数円ずれることがある
+        assert.ok(Math.abs(x.afterNeg - vv.r.afterNegligence) <= 2, `${id} ${side} 過失相殺後 ${x.afterNeg} ${vv.r.afterNegligence}`);
+        assert.ok(Math.abs(x.afterPay - vv.r.principal) <= 2, `${id} ${side} 控除後 ${x.afterPay} ${vv.r.principal}`);
         assert.equal(x.attorney, vv.r.attorney, `${id} ${side} 弁護士費用`);
+        // 既払金として取り込むと、種類ごとの合計が元の入力と同じ
+        const byType = (l) => { const o = {}; for (const p of l) o[p.type] = (o[p.type] || 0) + Number(String(p.amount).replace(/,/g, '')); return o; };
+        assert.deepEqual(byType(x.payments), byType(st.payments.filter((p) => !['non_deductible', 'jinsho_jibai_recovery'].includes(p.type))), `${id} ${side} 既払金`);
         assert.equal(k2.case.plaintiff, st.case.plaintiff); assert.equal(k2.case.birth, st.case.birth); assert.equal(k2.accidentDate, st.basic.accidentDate);
         // 読んだ明細から計算し直しても、共通書式に沿った入力の損害額は同じ
         const st2 = JSON.parse(JSON.stringify(st)); st2.detail = { ...x.detail, enabled: true }; st2.damages = [];
         const m1 = mergedOf(st), m2 = mergedOf(st2);
         const sum = (l) => l.reduce((a, y) => a + Number(y.amount), 0);
-        assert.equal(sum(m2.detail), sum(m1.detail), `${id} ${side} 明細`);
+        if (st.detail.enabled) assert.equal(sum(m2.detail), sum(m1.detail), `${id} ${side} 明細`);
       }
     }
     // 空の共通書式は覚えてよい。書き込んだものは覚えない

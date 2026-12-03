@@ -432,11 +432,11 @@ function secOppSummary() {
   const ownHas = opp.sides[state.kyotsu.side]?.hasData;
   const btn = (what, side, label) => `<button type="button" class="btn small" data-act="oppImport" data-what="${what}"${side ? ` data-side="${side}"` : ''}>${esc(label)}</button>`;
   return `<div class="opp-box">
-    <h3 class="sub">読み込んだ共通書式（${esc(template?.name || '')}）</h3>
+    <h3 class="sub">読み込んだ入力済みの共通書式（${esc(filled?.name || '')}）</h3>
     <p class="hint">${sides.length ? `入力のある欄：${sides.map((x) => esc(x.label)).join('、')}。各項目の入力欄の下に、これらの欄の主張を出しています。` : '自分の欄のほかに入力のある欄はありません。'}自分の欄は「${esc(own.label)}」です（「書き出し」の欄で変えられます）。${ownHas ? `読み込んだファイルの「${esc(own.label)}」の欄にはすでに入力があり、書き出すと上書きします。` : ''}</p>
     <div class="btns">
       ${opp.caseHasData ? btn('case', '', '事案の概要を取り込む') : ''}
-      ${sides.map((x) => `${btn('bills', x.side, `${x.label}の治療費等を取り込む`)}${btn('damages', x.side, `${x.label}の損害項目を取り込む`)}${btn('rates', x.side, `${x.label}の素因減額・過失割合を取り込む`)}`).join('')}
+      ${sides.map((x) => `${btn('bills', x.side, `${x.label}の治療費等を取り込む`)}${btn('damages', x.side, `${x.label}の損害項目を取り込む`)}${btn('rates', x.side, `${x.label}の素因減額・過失割合を取り込む`)}${x.payments.length ? btn('payments', x.side, `${x.label}の既払金を取り込む`) : ''}`).join('')}
     </div>
     <div id="opp-table"></div>
   </div>`;
@@ -483,6 +483,7 @@ function updateOppTable(v) {
     <tr><td>弁護士費用</td>${cols.map((c) => cell(c.attorney)).join('')}</tr>
     <tr class="total"><th>合計</th>${cols.map((c) => cell(c.total)).join('')}</tr>
   </tbody></table></div>
+  ${!state.payments.length ? '<p class="msg warn">「こちらの入力」の損害の填補（既払金）は、「計算」の画面の「既払金・保険給付」に入れたものから計算します。まだ入っていません（相手方の欄から取り込むときは、上の「既払金を取り込む」を使ってください）。</p>' : ''}
   <p class="hint">読み込んだ欄の金額は、Excel が保存した計算結果か、入力欄から計算し直した額です。「—」は入力がないか、労災・人傷の自動計算の結果がファイルに保存されていないため分からないものです（Excel で開いて保存し直すと読めます）。</p>`;
 }
 
@@ -494,6 +495,15 @@ function importFromOpp(what, side) {
   const strip = (list) => list.map(({ row, ...rest }) => rest);
   const ask = (msg) => window.confirm(msg);
   const k = state.case, d = state.detail;
+  if (what === 'payments') {
+    if (state.payments.length && !ask(`今の既払金・保険給付の入力を、${src.label}の「損害の填補等」の欄で置き換えます。よろしいですか。`)) return;
+    state.payments = src.payments.map((p) => ({ date: p.date, type: p.type, amount: String(p.amount), application: '', note: p.note || (p.date ? '' : '支払日を入れてください'), niniKind: p.niniKind || 'other' }));
+    Object.assign(state, normalize(state));
+    screen = 'main';
+    renderForm(); renderResult();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (what === 'case') {
     const filled = k.place || k.manner || k.birth || k.treatments.length;
     if (filled && !ask('今の事案の概要の入力を、読み込んだ共通書式の事案の概要で置き換えます。よろしいですか。')) return;
@@ -524,6 +534,8 @@ let template = null;          // { name, buf, stored, savedAt } 使う共通書�
 let rememberTemplate = true;   // 読み込ませた空の共通書式を、このブラウザに覚えておくか
 let templateMsg = '';
 let opp = null;               // 読み込んだ入力済みの共通書式の内容（readKyotsu）。{ ...readKyotsu, sheets }
+let filled = null;            // 入力済みの共通書式（相手方の主張を見る・書き足すとき）{ name, buf }。ブラウザには覚えない
+let exportTarget = 'new';     // 書き出し先：new（空の共通書式に書き込む）／append（入力済みの共通書式に書き足す）
 // 相手方（自分の欄以外で入力のある欄）
 const oppSides = () => (opp ? Object.values(opp.sides).filter((x) => x.hasData && x.side !== state.kyotsu.side) : []);
 let storedTemplate = null;     // このブラウザに覚えている共通書式の名前・日付（{ name, savedAt }）
@@ -538,18 +550,38 @@ function secKyotsu() {
   </section>
   <section class="card">
     <h2>共通書式に書き出す</h2>
-    <p class="hint">共通書式（東京地裁・大阪地裁などが公表している「訴状（損害賠償（交通事故による物損・人損））別紙一覧表（共通書式）」の Excel）に、入れた内容を書き込みます。裁判所ウェブサイトの<a href="${KYOTSU_PAGE}" target="_blank" rel="noopener noreferrer">「民事訴訟（交通事件）で使う書式」</a>からダウンロードした Excel（R8.5.14版で確かめています）を、ここで読み込ませてください。読み込んだファイルは、このブラウザの中だけで扱います。</p>
-    <div class="msg info"><strong>共通書式を読み込ませていただく理由</strong>：裁判所ウェブサイトの掲載情報は著作権の保護の対象で、著作権法上認められている利用のほかはできず、裁判所に無断で改変することもできないとされています（<a href="${COURTS_TERMS}" target="_blank" rel="noopener noreferrer">裁判所ウェブサイト「このサイトについて」</a>）。共通書式をこのアプリに入れて配ったり、アプリの側で書き換えた共通書式を配ったりすることは、この範囲を超えるおそれがあるので、このアプリは共通書式を同梱していません。お手数ですが、利用される方ご自身でダウンロードした共通書式を、一度読み込ませてください。下の「このブラウザに覚えておく」を選んでおけば、次からは読み込ませなくても使えます。共通書式がなくても、上の「損害額一覧表（このアプリの書式）」は保存できます。</div>
-    ${template ? `<p class="msg ok">${template.stored ? `このブラウザに覚えている共通書式を使います：${esc(template.name)}（${esc(template.savedAt)} に読み込み）` : `読み込んだ共通書式を使います：${esc(template.name)}（このページを開いている間だけ）`}</p>` : '<p class="hint">まだ共通書式を読み込んでいません。</p>'}
-    <label>${template ? '別の共通書式を読み込む' : '共通書式（.xlsx）を読み込む'}<input type="file" id="kyotsu-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-    ${templateStoreAvailable() ? `<label class="check"><input type="checkbox" id="kyotsu-remember"${rememberTemplate ? ' checked' : ''}> 読み込ませた共通書式をこのブラウザに覚えておき、次からは読み込ませなくても使う（入力欄が空の共通書式だけを覚えます。入力した事件の情報は保存しません）</label>` : ''}
-    ${storedTemplate ? `<p><button type="button" class="btn light2" data-act="forgetTemplate">このブラウザに覚えている共通書式（${esc(storedTemplate.name)}）を消す</button></p>` : ''}
+    <p class="hint">共通書式（東京地裁・大阪地裁などが公表している「訴状（損害賠償（交通事故による物損・人損））別紙一覧表（共通書式）」の Excel）に、入れた内容を書き込みます。使い方は 2 通りです。</p>
+    <ol class="ways">
+      <li><b>新しく作る</b>：裁判所ウェブサイトの<a href="${KYOTSU_PAGE}" target="_blank" rel="noopener noreferrer">「民事訴訟（交通事件）で使う書式」</a>からダウンロードした空の共通書式（R8.5.14版で確かめています）に書き込みます。空の共通書式は、一度読み込ませればこのブラウザに覚えておけます。</li>
+      <li><b>入力済みのものに書き足す</b>：相手方などが入力した共通書式を読み込ませると、その主張をこの画面の各項目の下と対照表に出し、書き出すときは同じファイルの自分の欄に書き足します（相手方の欄はそのまま残ります）。入力済みの共通書式はこのブラウザに覚えません。</li>
+    </ol>
+    <div class="msg info"><strong>空の共通書式を読み込ませていただく理由</strong>：裁判所ウェブサイトの掲載情報は著作権の保護の対象で、著作権法上認められている利用のほかはできず、裁判所に無断で改変することもできないとされています（<a href="${COURTS_TERMS}" target="_blank" rel="noopener noreferrer">裁判所ウェブサイト「このサイトについて」</a>）。共通書式をこのアプリに入れて配ったり、アプリの側で書き換えた共通書式を配ったりすることは、この範囲を超えるおそれがあるので、このアプリは共通書式を同梱していません。お手数ですが、利用される方ご自身でダウンロードした共通書式を、一度読み込ませてください。共通書式がなくても、上の「損害額一覧表（このアプリの書式）」は保存できます。</div>
+    <div class="slots">
+      <div class="slot">
+        <h3 class="sub">1 空の共通書式（新しく作るとき）</h3>
+        ${template ? `<p class="msg ok">${template.stored ? `このブラウザに覚えています：${esc(template.name)}（${esc(template.savedAt)} に読み込み）` : `読み込み済み：${esc(template.name)}（このページを開いている間だけ）`}</p>` : '<p class="hint">まだ読み込んでいません。</p>'}
+        <label>${template ? '別の空の共通書式を読み込む' : '空の共通書式（.xlsx）を読み込む'}<input type="file" id="kyotsu-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+        ${templateStoreAvailable() ? `<label class="check"><input type="checkbox" id="kyotsu-remember"${rememberTemplate ? ' checked' : ''}> このブラウザに覚えておき、次からは読み込ませなくても使う（入力欄が空の共通書式だけを覚えます。入力した事件の情報は保存しません）</label>` : ''}
+        ${storedTemplate ? `<p><button type="button" class="btn light2 small" data-act="forgetTemplate">このブラウザに覚えている共通書式（${esc(storedTemplate.name)}）を消す</button></p>` : ''}
+      </div>
+      <div class="slot">
+        <h3 class="sub">2 入力済みの共通書式（相手方の主張を見る・書き足すとき）</h3>
+        ${filled ? `<p class="msg ok">読み込み済み：${esc(filled.name)}（入力のある欄：${Object.values(opp.sides).filter((x) => x.hasData).map((x) => esc(x.label)).join('、') || 'なし'}。このページを開いている間だけ）</p>` : '<p class="hint">読み込んでいません。</p>'}
+        <label>${filled ? '別の入力済みの共通書式を読み込む' : '入力済みの共通書式（.xlsx）を読み込む'}<input type="file" id="kyotsu-filled" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+        ${filled ? '<p><button type="button" class="btn light2 small" data-act="closeFilled">読み込んだ入力済みの共通書式を閉じる</button></p>' : ''}
+      </div>
+    </div>
     ${templateMsg ? `<div class="msg warn">${esc(templateMsg)}</div>` : ''}
-    <label>書き込む欄${sel('kyotsu.side', Object.entries(SIDES).map(([k, s]) => [k, s.label]), '書き込む欄', ' data-rerender="1"')}</label>
+    <h3 class="sub">書き出し</h3>
+    <div class="target">
+      <label class="check"><input type="radio" name="kyotsu-target" value="new"${exportTarget === 'new' ? ' checked' : ''}${template ? '' : ' disabled'}> 新しく作る（1 の空の共通書式に書き込む）${template ? '' : '：先に 1 を読み込ませてください'}</label>
+      <label class="check"><input type="radio" name="kyotsu-target" value="append"${exportTarget === 'append' ? ' checked' : ''}${filled ? '' : ' disabled'}> 書き足す（2 の入力済みの共通書式の自分の欄に書き込む）${filled ? '' : '：先に 2 を読み込ませてください'}</label>
+    </div>
+    <label>書き込む欄（自分の欄）${sel('kyotsu.side', Object.entries(SIDES).map(([k, s2]) => [k, s2.label]), '書き込む欄', ' data-rerender="1"')}</label>
     <label class="check"><input type="checkbox" data-path="kyotsu.override" data-rerender="1"${ky.override ? ' checked' : ''}> 既払金・保険給付の充当額を、このアプリで選んだ見解で書き込む（共通書式の自動計算・固定された充当関係を上書きする）</label>
     <label class="check"><input type="checkbox" data-path="kyotsu.remarks"${ky.remarks ? ' checked' : ''}${ky.override ? '' : ' disabled'}> その旨と、充当の内訳（遅延損害金・元本）を${esc(SIDES[ky.side]?.reasonLabel || '理由等')}の欄に書く</label>
-    <label class="check"><input type="checkbox" data-path="kyotsu.writeCase"${ky.writeCase ? ' checked' : ''}> 「事案の概要」のシートにも書き込む</label>
-    <p><button type="button" class="btn" data-act="kyotsuExport"${template ? '' : ' disabled'}>書き込んで保存する</button></p>
+    <label class="check"><input type="checkbox" data-path="kyotsu.writeCase"${ky.writeCase ? ' checked' : ''}> 「事案の概要」のシートにも書き込む${exportTarget === 'append' && opp?.caseHasData ? '（読み込んだファイルの事案の概要は入力済みです。書き込むと上書きします）' : ''}</label>
+    <p><button type="button" class="btn" data-act="kyotsuExport"${(exportTarget === 'append' ? filled : template) ? '' : ' disabled'}>${exportTarget === 'append' ? `「${esc(filled?.name || '')}」の${esc(SIDES[ky.side].label)}の欄に書き足して保存する` : `空の共通書式の${esc(SIDES[ky.side].label)}の欄に書き込んで保存する`}</button></p>
     <div id="kyotsu-msg"></div>
   </section>
   <section class="card">
@@ -594,10 +626,10 @@ function updateCalc() {
 
 // 共通書式の画面：書き込む内容の確認
 function updateKyotsuPreview(v) {
+  updateOppTable(v);
   const el = $('#kyotsu-preview');
   if (!el) return;
   if (!v.ok) { el.innerHTML = '<p class="hint">入力を直すと、ここに書き込む内容が出ます。</p>'; return; }
-  updateOppTable(v);
   const w = buildWrites(state, v, { ...state.kyotsu, today: todayIso() });
   // 読み込んだ共通書式の、全員で共通の欄（項目名・医療機関・事案の概要）を書き換えるものを示す
   const conflicts = [];
@@ -618,23 +650,26 @@ function updateKyotsuPreview(v) {
 const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 
 // 共通書式を読み込ませたとき：シートを確かめ、入力欄が空なら（選んでいれば）このブラウザに覚える
-async function onTemplateFile(f) {
+// 共通書式を読み込ませたとき：空の共通書式なら（選んでいれば）このブラウザに覚えて新しく作るときに使い、
+// 入力済みのものなら各欄の主張を読んで、相手方の主張を見る・書き足すときに使う。どちらの欄から読み込ませても、中身で振り分ける
+async function onTemplateFile(f, slot) {
   templateMsg = '';
   try {
     const buf = await f.arrayBuffer();
     const c = await checkTemplate(window.JSZip, buf);
     if (!c.ok) { templateMsg = c.message; renderForm(); return; }
-    template = { name: f.name, buf, stored: false };
-    opp = null;
-    if (!c.blank) {
-      // 入力済みの共通書式：各欄の主張を読む
+    if (c.blank) {
+      template = { name: f.name, buf, stored: false };
+      if (rememberTemplate && templateStoreAvailable()) { await saveTemplate(f.name, buf); template = { ...template, stored: true, savedAt: todayIso() }; storedTemplate = { name: f.name, savedAt: todayIso() }; }
+      if (slot === 'filled') templateMsg = `「${f.name}」は入力欄が空の共通書式なので、新しく作るときの共通書式として読み込みました。`;
+      exportTarget = filled ? exportTarget : 'new';
+    } else {
+      filled = { name: f.name, buf };
       const sheets = await readSheets(window.JSZip, buf, Object.values(SHEETS));
       opp = { ...readKyotsu(sheets), sheets };
       if (opp.caseHasData && state.kyotsu.writeCase) state.kyotsu.writeCase = false;
-    }
-    if (rememberTemplate && templateStoreAvailable()) {
-      if (c.blank) { await saveTemplate(f.name, buf); template = { ...template, stored: true, savedAt: todayIso() }; storedTemplate = { name: f.name, savedAt: todayIso() }; }
-      else templateMsg = `入力欄に値が入っている共通書式なので、このブラウザには覚えていません（${c.filled.slice(0, 3).join('、')}${c.filled.length > 3 ? ' など' : ''}）。このページを開いている間は、これに書き込みます。次から読み込ませなくて済むようにするには、裁判所ウェブサイトからダウンロードしたままの共通書式を読み込ませてください。`;
+      exportTarget = 'append';
+      if (slot === 'blank') templateMsg = `「${f.name}」は入力済みの共通書式なので、相手方の主張を見る・書き足すためのファイルとして読み込みました（このブラウザには覚えません）。`;
     }
   } catch (err) {
     templateMsg = `読み込めませんでした：${err.message}`;
@@ -662,15 +697,16 @@ async function exportKyotsu() {
   const msg = $('#kyotsu-msg');
   const say = (cls, text) => { if (msg) msg.innerHTML = `<div class="msg ${cls}">${esc(text)}</div>`; };
   try {
-    if (!template) return say('err', '共通書式の Excel を読み込んでください。');
+    const target = exportTarget === 'append' ? filled : template;
+    if (!target) return say('err', exportTarget === 'append' ? '入力済みの共通書式を読み込んでください。' : '空の共通書式を読み込んでください。');
     if (!window.JSZip) return say('err', 'Excel を扱う部品（JSZip）を読み込めませんでした。ページを読み込み直してください。');
     const v = run(state);
     if (!v.ok) return say('err', `入力を直してください：${v.errors.join(' ')}`);
     const w = buildWrites(state, v, { ...state.kyotsu, today: todayIso() });
-    const out = await fillWorkbook(window.JSZip, template.buf, w.cells);
-    const base = template.name.replace(/\.xlsx$/i, '');
+    const out = await fillWorkbook(window.JSZip, target.buf, w.cells);
+    const base = target.name.replace(/\.xlsx$/i, '');
     downloadBlob(`${base}_hokendaii_${stamp()}.xlsx`, new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    say('ok', `${SIDES[state.kyotsu.side].label}の欄に書き込んだ共通書式を保存しました。Excel で開いて確かめてください。`);
+    say('ok', `${exportTarget === 'append' ? `「${target.name}」の` : '空の共通書式の'}${SIDES[state.kyotsu.side].label}の欄に書き込んだ共通書式を保存しました（読み込んだファイルそのものは変わりません）。Excel で開いて確かめてください。`);
   } catch (err) {
     say('err', `書き込めませんでした：${err.message}`);
   }
@@ -953,6 +989,7 @@ function onClick(e) {
   if (act === 'useDetail') { state.detail.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'kyotsuExport') { exportKyotsu(); return; }
   if (act === 'listExport') { exportList(); return; }
+  if (act === 'closeFilled') { filled = null; opp = null; exportTarget = 'new'; templateMsg = ''; renderForm(); renderResult(); return; }
   if (act === 'oppImport') { importFromOpp(btn.dataset.what, btn.dataset.side); return; }
   if (act === 'forgetTemplate') { forgetTemplate().catch(() => {}); storedTemplate = null; if (template?.stored) template = null; templateMsg = ''; renderForm(); return; }
   if (act === 'addRow' || act === 'delRow') {
@@ -1010,14 +1047,17 @@ document.addEventListener('DOMContentLoaded', () => {
   form.addEventListener('change', (e) => { if (e.target.dataset.act) onChangeSelectAct(e); else onInput(e); });
   document.addEventListener('click', onClick);
   $('#loadfile').addEventListener('change', onLoadFile);
-  form.addEventListener('change', (e) => { if (e.target.id === 'kyotsu-remember') rememberTemplate = e.target.checked; });
+  form.addEventListener('change', (e) => {
+    if (e.target.id === 'kyotsu-remember') rememberTemplate = e.target.checked;
+    if (e.target.name === 'kyotsu-target') { exportTarget = e.target.value; renderForm(); renderResult(); }
+  });
   // 前に覚えさせた共通書式があれば使う
   loadTemplate().then((t) => { if (!t) return; storedTemplate = { name: t.name, savedAt: t.savedAt }; if (!template) template = { ...t, stored: true }; if (screen === 'kyotsu') renderForm(); }).catch(() => {});
   form.addEventListener('change', (e) => {
-    if (e.target.id !== 'kyotsu-file') return;
+    if (e.target.id !== 'kyotsu-file' && e.target.id !== 'kyotsu-filled') return;
     const f = e.target.files[0];
     if (!f) return;
-    onTemplateFile(f);
+    onTemplateFile(f, e.target.id === 'kyotsu-filled' ? 'filled' : 'blank');
   });
   renderForm(); renderResult();
 });

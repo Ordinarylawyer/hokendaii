@@ -209,13 +209,21 @@ export function buildWrites(state, view, opts) {
   const byType = (t) => pays.filter((p) => p.type === t);
   const sumPaid = (list) => list.reduce((s, p) => s + p.amount, 0);
   const subFor = (p) => r.subrogation.find((x) => x.index === p._index && x.type === p.type);
-  const principalPart = (p) => {
-    // 法定充当・元本充当で元本に充てた額（人傷保険金額を超える分の組替えを含む）
-    const ls = r.log.filter((l) => !l.fromJinsho && l.date === p.date && l.type === p.type && (l.toPrincipal !== undefined || l.step.startsWith('弁済（元本')));
-    return ls.reduce((s, l) => s + (l.toPrincipal ?? l.amount ?? 0), 0);
+  // 支払ごとに、計算の記録（弁済）の行を 1 つずつ割り当てる（同じ日・同じ種類の支払が複数あっても二重に数えない）
+  const usedLog = new Set();
+  const logOf = new Map();
+  const payLog = (p) => {
+    if (logOf.has(p)) return logOf.get(p);
+    const i = r.log.findIndex((l, j) => !usedLog.has(j) && !l.fromJinsho && l.date === p.date && l.type === p.type && l.amount === p.amount && (l.toPrincipal !== undefined || l.step.startsWith('弁済（元本')));
+    if (i >= 0) usedLog.add(i);
+    const l = i >= 0 ? r.log[i] : null;
+    logOf.set(p, l);
+    return l;
   };
+  // 法定充当・元本充当で元本に充てた額
+  const principalPart = (p) => { const l = payLog(p); return l ? (l.toPrincipal ?? l.amount ?? 0) : 0; };
   const legalNote = (p) => {
-    const l = r.log.find((x) => !x.fromJinsho && x.date === p.date && x.type === p.type && x.toInterest !== undefined);
+    const l = payLog(p);
     return l && l.toInterest ? `${p.date} 支払 ${yen(p.amount)}（うち遅延損害金 ${yen(l.toInterest)}、元本 ${yen(l.toPrincipal)}）` : '';
   };
   const opinion = [];

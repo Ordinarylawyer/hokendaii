@@ -128,6 +128,13 @@ ul.opp .who { display: inline-block; min-width: 7.5em; color: #8a5a00; font-size
 .opp-box { border: 1px solid #e0c46c; background: #fffdf5; border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
 .opp-box .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 table.opp-table td, table.opp-table th { white-space: nowrap; }
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+@media (max-width: 700px) { .slots { grid-template-columns: 1fr; } }
+.slot { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.slot h3.sub { margin-top: 4px; }
+ol.ways { font-size: 13px; margin: 4px 0 8px 1.2em; padding: 0; line-height: 1.7; }
+.target label.check { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0; }
+.target label.check input[type="radio"] { width: auto; margin-top: 4px; flex: none; }
 h3.sub { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
 .msg.info { background: #eef4fb; color: var(--ink); border: 1px solid #bcd3ea; font-size: 13px; line-height: 1.7; }
 .msg.ok { background: #e6f2ea; color: #1f6b41; border: 1px solid #9fd0b2; }

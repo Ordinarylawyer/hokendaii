@@ -44,7 +44,9 @@ t('ブラウザに覚えるのは空の共通書式だけ', () => {
   const main = fs.readFileSync(path.join(root, 'site/js/app/main.mjs'), 'utf8');
   const calls = main.match(/saveTemplate\([^)]*\)/g) || [];
   assert.deepEqual(calls, ['saveTemplate(f.name, buf)'], 'saveTemplate は読み込ませたファイルを保存する 1 か所だけ');
-  assert.match(main, /if \(c\.blank\) \{ await saveTemplate\(f\.name, buf\)/, '入力欄が空のときだけ保存する');
+  // 保存は「入力欄が空の共通書式」の分岐（if (c.blank) { … } else { … } の前半）の中だけ
+  const blankAt = main.indexOf('if (c.blank) {'), elseAt = main.indexOf('} else {', blankAt), saveAt = main.indexOf('saveTemplate(f.name, buf)');
+  assert.ok(blankAt > 0 && blankAt < saveAt && saveAt < elseAt, '入力欄が空のときだけ保存する');
   for (const f of jsFiles) if (f !== STORE && !f.endsWith('main.mjs')) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /store\.mjs/, path.relative(root, f));
 });
 t('style 属性を使わない', () => {
