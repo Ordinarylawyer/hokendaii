@@ -239,6 +239,16 @@ export function buildWrites(state, view, opts) {
 
   // 理由等（試算欄では備考）への記載。opts.remarks が false なら書かない
   const Note = (cell, text) => { if (opts.remarks !== false) D(cell, text); };
+
+  // 素因減額・過失相殺の減額（51・54 行）。上書きのときは、アプリが費目ごとに計算した減額を値で書く
+  // （共通書式は合計額に割合を掛けて減額の円未満を切り捨てる式なので、そのままだと数円ずれることがある）
+  if (opts.override) {
+    const roundLabel = state.options.rounding === 'floor' ? '切り捨て' : '四捨五入';
+    D(`${S.amount}51`, -(r.damageTotal - r.afterPredisposition));
+    D(`${S.amount}54`, -(r.afterPredisposition - r.afterNegligence));
+    if (input.predisposition) Note(`${S.reason}51`, `費目ごとに素因減額をし、円未満を${roundLabel}した額の合計（${tag}）`);
+    if (input.negligence) Note(`${S.reason}54`, `費目ごとに過失相殺をし、円未満を${roundLabel}した額の合計（${tag}）`);
+  }
   // 任意保険金（治療費／その他）
   const nini = byType('nini');
   const niniT = nini.filter((p) => state.payments[p._index]?.niniKind === 'treatment');
@@ -297,7 +307,8 @@ export function buildWrites(state, view, opts) {
   if (opts.override && r.interestArrears) notes.push(`充当しきれなかった遅延損害金 ${yen(r.interestArrears)} は、共通書式に欄がないので書き込んでいません。`);
   if (opts.override && r.fixedInterest) notes.push(`元本に充当した額についての確定遅延損害金 ${yen(r.fixedInterest)} は、共通書式に欄がないので書き込んでいません。`);
   if (!opts.override) notes.push('労災保険金等・人身傷害保険金の充当額は、共通書式の自動計算（労災は過失相殺後に控除、療養費に通院交通費等を含む、人傷は差額説）によります。');
-  if (input.predisposition) notes.push('共通書式の素因減額・過失相殺は合計額に対して円未満を切り捨てるので、費目ごとに計算するアプリの結果と数円ずれることがあります。');
+  if (opts.override && (input.predisposition || input.negligence)) notes.push('素因減額・過失相殺の減額の欄も、アプリで費目ごとに計算した額を値で書き込みました（共通書式の式は合計額に割合を掛けて減額の円未満を切り捨てるので、そのままだと数円ずれることがあるため）。');
+  if (!opts.override && (input.predisposition || input.negligence)) notes.push('共通書式の素因減額・過失相殺は合計額に対して減額の円未満を切り捨てるので、費目ごとに計算するアプリの結果と数円ずれることがあります。');
   return { cells: out, notes };
 }
 
