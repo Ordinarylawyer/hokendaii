@@ -5,6 +5,7 @@ import { SHEETS, SIDES } from './kyotsu.mjs';
 import { computeDetail, emptyDetail, emptyCase, MAX } from './detail.mjs';
 import { serialDate } from './xlsx.mjs';
 import { legalRate } from './model.mjs';
+import { BENEFITS } from '../engine/engine.mjs';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const str = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : String(v).trim());
@@ -221,6 +222,40 @@ export function readSide(sheets, side, kase, accidentDate) {
   const blockEmpty = (rows) => rows.every((r) => !isNum(Dv(`${S.amount}${r}`)) || Dv(`${S.amount}${r}`) === 0);
   if (amt(58).formula && !amt(58).known && !blockEmpty([165, 166, 167, 168, 169, 170, 171, 172])) paysKnown = false;
   if (amt(59).formula && !amt(59).known && !blockEmpty([185])) paysKnown = false;
+  // 既払金として取り込むための支払（種類・金額。分かれば支払日）
+  //   このアプリが書いた共通書式なら、理由等の「YYYY-MM-DD 支払 X円（うち遅延損害金 …、元本 Y円）」から支払ごとに戻す
+  const payments = [];
+  const fromNote = (row, type, extra = {}) => {
+    const a = amt(row);
+    if (!isNum(a.v) || a.v === 0) return;
+    const note = reason(row);
+    let principalInNotes = 0;
+    for (const m of note.matchAll(/(\d{4}-\d{2}-\d{2}) 支払 ([\d,]+)円（うち遅延損害金 [\d,]+円、元本 ([\d,]+)円）/g)) {
+      payments.push({ type, date: m[1], amount: Number(m[2].replace(/,/g, '')), ...extra });
+      principalInNotes += Number(m[3].replace(/,/g, ''));
+    }
+    // 人傷会社の立替払（人傷保険金額を超える分）は人傷保険金の支払に含まれるので、自賠責の支払からは除く
+    const fromJinsho = /人傷会社の立替払のうち元本 ([\d,]+)円/.exec(note);
+    const rest = -a.v - principalInNotes - (fromJinsho ? Number(fromJinsho[1].replace(/,/g, '')) : 0);   // 理由等に出てこない支払（遅延損害金に充当していないもの）は、元本からの控除額＝支払額
+    if (rest > 0) payments.push({ type, date: '', amount: rest, ...extra });
+  };
+  fromNote(56, 'nini', { niniKind: 'treatment' });
+  fromNote(57, 'nini', { niniKind: 'other' });
+  fromNote(60, 'jibai');
+  // 労災等の給付額（165〜172 行）、人傷保険金の支払額（185 行）
+  const ROSAI = { 165: 'rosai_ryoyo', 166: 'rosai_kyugyo', 167: 'rosai_shogai', 169: 'rosai_kaigo', 170: 'pension', 172: 'rosai_izoku' };
+  for (const [row, type] of Object.entries(ROSAI)) { const v = Dv(`${S.amount}${row}`); if (isNum(v) && v > 0) payments.push({ type, date: '', amount: v }); }
+  const js = Dv(`${S.amount}185`);
+  if (isNum(js) && js > 0) payments.push({ type: 'jinsho', date: '', amount: js });
+  // 61〜67 行（共通書式に欄のない給付）。項目名から種類を決める
+  for (let row = 61; row <= 67; row++) {
+    const a = amt(row);
+    if (!isNum(a.v) || a.v === 0) continue;
+    const label = str(Dv(`E${row}`));
+    const type = Object.keys(BENEFITS).find((k2) => BENEFITS[k2].label.replace(/（.*$/, '') === label) || 'social_unspecified';
+    const m = /(\d{4}-\d{2}-\d{2}) 給付 ([\d,]+)円/.exec(reason(row));
+    payments.push({ type, date: m ? m[1] : '', amount: m ? Number(m[2].replace(/,/g, '')) : -a.v, note: type === 'social_unspecified' ? label : '' });
+  }
   const attorney = Dv(`${S.amount}73`);
   const others = [70, 71, 72].map((r) => Dv(`${S.amount}${r}`)).filter(isNum).reduce((s, x) => s + x, 0);
   const afterPay = paysKnown ? afterNeg + pays.reduce((s, p) => s + p.amount, 0) : null;
@@ -233,7 +268,7 @@ export function readSide(sheets, side, kase, accidentDate) {
   return {
     side, label: S.label, hasData, detail: d, rows, subtotal,
     predisposition: isNum(pre) ? pre : 0, negligence: isNum(neg) ? neg : 0, afterPre, afterNeg,
-    pays, paysKnown, afterPay, attorney: isNum(attorney) ? attorney : 0, total,
+    pays, paysKnown, afterPay, payments, attorney: isNum(attorney) ? attorney : 0, total,
   };
 }
 
