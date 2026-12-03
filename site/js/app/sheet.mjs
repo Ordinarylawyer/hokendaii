@@ -41,8 +41,8 @@ export function damageItems(state, view) {
   add('積極損害', '入院雑費', c.items.hospMisc, d.hospMisc.reason || `${fmt(num(d.hospMisc.daily))}円 × ${c.hospMisc.days}日`, d.hospMisc.evidence, '入院雑費');
   add('積極損害', '入院付添費', c.items.hospCare, d.hospCare.reason || `${fmt(num(d.hospCare.daily))}円 × ${c.hospCare.days}日`, d.hospCare.evidence, '入院付添費');
   add('積極損害', '通院交通費', c.items.transport, c.transportRows.filter((t) => t.amount).map((t) => `${t.hospital || ''} ${t.car ? `自家用車 ${t.km}km × ${t.perKm}円` : `${fmt(num(t.oneWay))}円`} × 2 × ${t.daysUsed}日`).join('、'), [...new Set(d.transport.map((t) => t.evidence).filter(Boolean))].join('、'), '通院交通費');
-  for (const r of d.medicalOther) add('積極損害', r.label || 'その他の療養費', num(r.amount), r.reason, r.evidence, 'その他の療養費');
-  for (const r of d.care) add('積極損害', r.label || '介護費', num(r.amount), r.reason, r.evidence, '介護費');
+  for (const r of c.lists.medicalOther) add('積極損害', r.label || 'その他の療養費', num(r.amount), r.reason, r.evidence, 'その他の療養費');
+  for (const r of c.lists.care) add('積極損害', r.label || '介護費', num(r.amount), r.reason, r.evidence, '介護費');
   for (const r of d.otherActive) add('積極損害', r.label || 'その他積極損害', num(r.amount), r.reason, r.evidence, 'その他積極損害');
   const kd = c.kPeriods.filter((p) => p.amount).map((p, i) => `${fmt(num(d.kyugyo.periods[i].daily))}円 × ${p.days}日 × ${num(d.kyugyo.periods[i].rate)}%`);
   add('消極損害', '休業損害', c.items.kyugyo, [d.kyugyo.reason, kd.join(' ＋ ')].filter(Boolean).join('。'), d.kyugyo.evidence, '休業損害');

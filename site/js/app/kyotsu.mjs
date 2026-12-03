@@ -132,8 +132,10 @@ export function buildWrites(state, view, opts) {
       if (x[labelKey]) D(`E${r}`, x[labelKey]);
       A(r, num(x.amount), x.reason, x.evidence);
     });
-    rows(d.medicalOther, 12, MAX.medicalOther);
-    rows(d.care, 22, MAX.care);
+    rows(comp.lists.medicalOther, 12, MAX.medicalOther);
+    rows(comp.lists.care, 22, MAX.care);
+    if (comp.lists.medicalOther.length > MAX.medicalOther) notes.push('「その他の療養費」（通院付添費を含む）の行が共通書式の空き行より多いため、書き込めなかった行があります。');
+    if (comp.lists.care.length > MAX.care) notes.push('「介護費」（既払介護費・将来介護費を含む）の行が共通書式の空き行より多いため、書き込めなかった行があります。');
     rows(d.otherActive, 31, MAX.otherActive);
     rows(d.otherPassive, 39, MAX.otherPassive);
     rows(d.solatium, 44, MAX.solatium, 'kind');
@@ -191,7 +193,7 @@ export function buildWrites(state, view, opts) {
     // 詳しい入力がない費目は、費目ごとの金額を書く
     const m = mergeDamages(d, state.damages, k, { accidentDate: b.accidentDate, rate: view.input.rate });
     if (m.simple.length) {
-      writeSimple(m.simple, { medicalOther: d.medicalOther.length, care: d.care.length, otherActive: d.otherActive.length, otherPassive: d.otherPassive.length, solatium: d.solatium.length });
+      writeSimple(m.simple, { medicalOther: d.tsukisoi.length + d.medicalOther.length, care: d.carePast.length + d.careFuture.length + d.care.length, otherActive: d.otherActive.length, otherPassive: d.otherPassive.length, solatium: d.solatium.length });
       notes.push(`共通書式に沿った入力がない費目（${[...new Set(m.simple.map((x) => GROUPS[x.group]))].join('、')}）は、「費目ごとの金額」の入力を書き込みました。`);
     }
   } else {
@@ -294,9 +296,12 @@ export function buildWrites(state, view, opts) {
   others.slice(0, 7).forEach((p, i) => {
     const row = 61 + i;
     const used = subFor(p)?.amount ?? p.amount;
-    D(`E${row}`, BENEFITS[p.type].label.replace(/（.*$/, ''));
+    D(`E${row}`, BENEFITS[p.type].label.replace(/（.*$/, '') + (p.futureCare ? '（将来分）' : ''));
     D(`${S.amount}${row}`, -used);
-    Note(`${S.reason}${row}`, `${p.date} 給付 ${yen(p.amount)}、控除額 ${yen(used)}（${tag}）`);
+    // 介護保険の将来の給付見込み（U12 案B）は、まだ給付がないので日付を書かない（読み込みでも既払金にしない）
+    Note(`${S.reason}${row}`, p.futureCare
+      ? `将来の給付見込み（将来介護費と同じ係数で現在の額に直したもの） ${yen(p.amount)}、控除額 ${yen(used)}（論点 U12 案B。${tag}）`
+      : `${p.date} 給付 ${yen(p.amount)}、控除額 ${yen(used)}（${tag}）`);
   });
   if (others.length > 7) notes.push('共通書式の「損害の填補等」の空き行が足りないため、8 件目以降の給付は書き込んでいません。');
 

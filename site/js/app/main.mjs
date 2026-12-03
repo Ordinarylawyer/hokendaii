@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
-import { computeDetail, visitDays, MAX, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS } from './detail.mjs';
+import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -79,14 +79,15 @@ const sel = (path, options, label, extra = '') => {
 const calc = (key) => `<output class="calc" data-calc="${esc(key)}"></output>`;
 
 // 行の表（共通書式の行に対応する入力）
-//   cols: [{ key, label, type: text|num|date|month|select|check|calc, options, list, calc: (i) => key, ph, rerender,
+//   cols: [{ key, label, type: text|num|date|month|select|check|calc, options, list, calc: (i) => key, ph（文字か (row, i) => 文字）, rerender,
 //            off: (row) => true のとき入力できなくする（グレーアウト）, offPh: そのときの表示 }]
 function rowsTable(list, cols, { max, add }) {
   const rows = getPath(list);
   const cell = (c, i) => {
     const path = `${list}.${i}.${c.key}`;
     const off = c.off && c.off(rows[i]);
-    const ph = off && c.offPh ? ` placeholder="${esc(c.offPh)}"` : c.ph ? ` placeholder="${esc(c.ph)}"` : '';
+    const phv = typeof c.ph === 'function' ? c.ph(rows[i], i) : c.ph;
+    const ph = off && c.offPh ? ` placeholder="${esc(c.offPh)}"` : phv ? ` placeholder="${esc(phv)}"` : '';
     const ex = `${off ? ' disabled' : ''}${c.rerender ? ' data-rerender="1"' : ''}`;
     if (c.type === 'num') return numIn(path, c.label, ph + ex);
     if (c.type === 'date') return inp(path, ` type="date" aria-label="${esc(c.label)}"${ex}`);
@@ -100,7 +101,7 @@ function rowsTable(list, cols, { max, add }) {
   return `<div class="scroll"><table class="rows grid"><thead><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>
     ${rows.map((r, i) => `<tr>${cols.map((c) => `<td class="${c.type === 'num' || c.type === 'calc' ? 'n' : ''}${c.w ? ` w${c.w}` : ''}">${cell(c, i)}</td>`).join('')}<td><button class="x" data-act="delRow" data-list="${list}" data-i="${i}" aria-label="この行を消す">×</button></td></tr>`).join('')}
   </tbody></table></div>
-  ${rows.length < max ? `<button class="btn small" data-act="addRow" data-list="${list}">＋ ${esc(add)}</button>` : `<p class="hint">共通書式の行数（${max} 行）までです。</p>`}`;
+  ${add === null ? '' : rows.length < max ? `<button class="btn small" data-act="addRow" data-list="${list}">＋ ${esc(add)}</button>` : `<p class="hint">共通書式の行数（${max} 行）までです。</p>`}`;
 }
 
 function renderForm() {
@@ -238,9 +239,78 @@ function secBills() {
   </section>`;
 }
 
+// 共通書式の同じ欄を分け合う入力（通院付添費とその他の療養費、既払介護費・将来介護費と介護費）の、残りの行数
+const roomFor = (key) => {
+  const d = state.detail;
+  const block = SHARED[key] || key;
+  const used = [block, ...Object.keys(SHARED).filter((k) => SHARED[k] === block)].reduce((t, k) => t + d[k].length, 0);
+  return MAX[block] - used + d[key].length;
+};
 const itemRows = (list, add, labelCol) => rowsTable(list, [
   labelCol || { key: 'label', label: '項目' }, { key: 'amount', label: '金額（円）', type: 'num' }, { key: 'reason', label: '理由等' }, { key: 'evidence', label: '証拠', w: 5 },
-], { max: MAX[list.split('.').pop()], add });
+], { max: roomFor(list.split('.').pop()), add });
+
+// よく使う費目のボタン（押すと、その費目用の入力行が加わる）
+const presetButtons = (items) => `<p class="presets"><span class="sm">よく使う費目：</span>${items.map(([list, label, preset]) => `<button type="button" class="btn small light2" data-act="addRow" data-list="${list}"${preset ? ` data-label="${esc(preset)}"` : ''}${roomFor(list.split('.').pop()) <= state.detail[list.split('.').pop()].length ? ' disabled' : ''}>＋ ${esc(label)}</button>`).join('')}</p>`;
+
+function careTables(c) {
+  const d = state.detail;
+  const ts = d.tsukisoi.length ? `<h4 class="sub2">通院付添費</h4>${rowsTable('detail.tsukisoi', [
+    { key: 'label', label: '項目', ph: '通院付添費' },
+    { key: 'price', label: '日額（円）', type: 'num', rerender: true },
+    { key: 'count', label: '付添日数', type: 'num', w: 4, ph: c.outDaysTotal ? `${c.outDaysTotal}（通院日数）` : '通院日数', rerender: true },
+    { key: 'amt', label: '金額', type: 'calc', calc: (i) => `ts.${i}.amount` },
+    { key: 'reason', label: '理由等', ph: (r, i) => c.tsukisoi[i]?.autoReason || '' },
+    { key: 'evidence', label: '証拠', w: 5 },
+  ], { max: roomFor('tsukisoi'), add: null })}
+  <p class="hint">日額 × 付添日数です（円未満は切り捨て）。付添日数を空けると、上の「治療費・文書料」の通院日数の合計を使います。理由等を空けると、計算式を書きます。</p>` : '';
+  return { ts };
+}
+
+function careSection(c) {
+  const d = state.detail;
+  const past = d.carePast.length ? `<h4 class="sub2">既払介護費（症状固定後から算定日まで）</h4>${rowsTable('detail.carePast', [
+    { key: 'label', label: '項目', ph: '介護費（既払）' },
+    { key: 'unit', label: '単位', type: 'select', options: CARE_PAST_UNITS, rerender: true },
+    { key: 'price', label: '単価（円）', type: 'num', rerender: true, off: (r) => r.unit === '実費', offPh: '—' },
+    { key: 'start', label: '始期', type: 'date', rerender: true },
+    { key: 'end', label: '終期', type: 'date', rerender: true },
+    { key: 'count', label: '日数・月数', type: 'num', w: 4, rerender: true, off: (r) => r.unit === '実費', offPh: '—', ph: (r) => (r.unit === '月額' ? '月数' : '期間から') },
+    { key: 'amount', label: '実費（円）', type: 'num', off: (r) => r.unit !== '実費', offPh: '—' },
+    { key: 'amt', label: '金額', type: 'calc', calc: (i) => `cp.${i}.amount` },
+    { key: 'reason', label: '理由等', ph: (r, i) => c.carePast[i]?.autoReason || '' },
+    { key: 'evidence', label: '証拠', w: 5 },
+  ], { max: roomFor('carePast'), add: null })}
+  <p class="hint">日額なら 日額 × 日数（日数を空けると始期から終期までの日数）、月額なら 月額 × 月数、実費なら入れた額です。</p>` : '';
+  const l = d.life;
+  const life = c.life;
+  const future = d.careFuture.length ? `<h4 class="sub2">将来介護費</h4>${rowsTable('detail.careFuture', [
+    { key: 'label', label: '項目', ph: '将来介護費' },
+    { key: 'unit', label: '単位', type: 'select', options: CARE_FUTURE_UNITS, rerender: true },
+    { key: 'price', label: '単価（円）', type: 'num', rerender: true },
+    { key: 'span', label: '始期', type: 'calc', calc: (i) => `cf.${i}.start` },
+    { key: 'endMode', label: '終期', type: 'select', options: [['life', '平均余命まで'], ['age', '年齢を入れる']], rerender: true },
+    { key: 'endAge', label: '終期年齢', type: 'num', w: 4, rerender: true, off: (r) => r.endMode !== 'age', offPh: '余命' },
+    { key: 'coef', label: '係数', type: 'calc', calc: (i) => `cf.${i}.coef` },
+    { key: 'amt', label: '金額', type: 'calc', calc: (i) => `cf.${i}.amount` },
+    { key: 'benefit', label: '介護保険の給付見込み（月額・U12 案B）', type: 'num', rerender: true },
+    { key: 'selfPay', label: '自己負担分のみ', type: 'check', text: '自己負担分', rerender: true },
+    { key: 'reason', label: '理由等', ph: (r, i) => c.careFuture[i]?.autoReason || c.careFuture[i]?.error || '' },
+    { key: 'evidence', label: '証拠', w: 5 },
+  ], { max: roomFor('careFuture'), add: null })}
+  <div class="grid4 life">
+    <label>性別${sel('detail.life.sex', [['', '選んでください'], ['男', '男'], ['女', '女']], '性別', ' data-rerender="1"')}</label>
+    <label>平均余命の基準${sel('detail.life.basis', Object.entries(LIFE_BASES), '平均余命の基準', ' data-rerender="1"')}</label>
+    ${l.basis === 'manual'
+      ? `<label>平均余命（年）${numIn('detail.life.years', '平均余命（年）', ' data-rerender="1"')}</label>`
+      : `<label>使う表${sel('detail.life.pick', Object.entries(LIFE_TABLE_PICKS), '使う表', ' data-rerender="1"')}</label><label>年未満の端数${sel('detail.life.rounding', Object.entries(LIFE_ROUNDINGS), '年未満の端数', ' data-rerender="1"')}</label>`}
+  </div>
+  <p class="${life.ok ? 'msg info' : 'msg warn'}">${esc(life.ok ? life.text : life.msg)}${life.note ? ` ${esc(life.note)}` : ''}</p>
+  <p class="hint">1行が1つの期間です（例：親族介護 → 職業介護）。1行目の始期は既払介護費の最後の終期の年齢（既払介護費がなければ症状固定時の年齢）、2行目からは前の行の終期です。金額は 年額（日額 × 365、月額 × 12）× ライプニッツ係数 で、係数は逸失利益と同じく症状固定時を基準に法定利率で計算します（民法417条の2第2項・722条1項）。
+  平均余命は、厚生労働省「簡易生命表」（${esc(DATA.lifeTables.tables[0].label)}〜${esc(DATA.lifeTables.tables[DATA.lifeTables.tables.length - 1].label)}）の男女別・年齢別の平均余命を使います。「その日に公表済みの最新の表」は、基準日までに公表された表のうち最新のもの、「その年の表」は基準日の年の表です（公表は毎年7月ごろ）。
+  介護保険の給付見込みは、論点 U12 で「将来の給付見込みも控除する」を選んだときだけ使います。出典：<a href="${esc(DATA.lifeTables.sourceUrl)}" target="_blank" rel="noopener">${esc(DATA.lifeTables.source)}</a></p>` : '';
+  return past + future;
+}
 
 function secDamages() {
   const d = state.detail;
@@ -268,6 +338,7 @@ function secDamages() {
 
 function secDetailDamages() {
   const d = state.detail;
+  const cd = computeDetail(d, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
   const one = (key, label, extra = '') => `<tr><th>${esc(label)}</th><td class="n">${extra}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
   const dailyRow = (key, label) => `<tr><th>${esc(label)}</th><td class="n"><span class="inl">${numIn(`detail.${key}.daily`, `${label}の日額`, ' placeholder="日額"')}×${numIn(`detail.${key}.days`, `${label}の日数`, ' placeholder="入院日数"')}</span>${calc(key)}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等" placeholder="空欄なら「日額×日数」"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
   return `<section class="card" id="k-active">
@@ -282,9 +353,18 @@ function secDetailDamages() {
     </tbody></table></div>
     ${oppLines([8, 9, 10])}
     <p class="hint">ここまでが共通書式の「療養費」（労災の療養給付の充当の対象。U10 案B）です。対象にしない費用は「その他積極損害」に入れます（共通書式マニュアル）。</p>
-    <h3 class="sub">その他の療養費</h3>${itemRows('detail.medicalOther', '行を足す')}${oppLines(rowRange(12, MAX.medicalOther))}
-    <h3 class="sub">介護費</h3>${itemRows('detail.care', '行を足す')}${oppLines(rowRange(22, MAX.care))}
-    <h3 class="sub">その他積極損害（葬儀費用など）</h3>${itemRows('detail.otherActive', '行を足す')}${oppLines(rowRange(31, MAX.otherActive))}
+    <h3 class="sub">その他の療養費</h3>
+    ${presetButtons([['detail.tsukisoi', '通院付添費']])}
+    ${careTables(cd).ts}
+    ${d.tsukisoi.length ? '<h4 class="sub2">その他（自由に入れる）</h4>' : ''}${itemRows('detail.medicalOther', '行を足す')}${oppLines(rowRange(12, MAX.medicalOther))}
+    <h3 class="sub">介護費</h3>
+    ${presetButtons([['detail.carePast', '既払介護費'], ['detail.careFuture', '将来介護費']])}
+    ${careSection(cd)}
+    ${d.carePast.length || d.careFuture.length ? '<h4 class="sub2">その他（自由に入れる）</h4>' : ''}${itemRows('detail.care', '行を足す')}${oppLines(rowRange(22, MAX.care))}
+    <p class="hint">介護費は、労災の介護（補償）給付・介護保険の介護給付の充当の対象です。</p>
+    <h3 class="sub">その他積極損害（葬儀費用など）</h3>
+    ${presetButtons([['detail.otherActive', '葬儀費用', '葬儀費用']])}
+    ${itemRows('detail.otherActive', '行を足す')}${oppLines(rowRange(31, MAX.otherActive))}
     <p class="hint">項目名に「葬儀」「葬祭」を含む行は、葬儀費として扱います（労災の葬祭料等の充当の対象）。</p>
   </section>
   <section class="card" id="k-passive">
@@ -540,10 +620,11 @@ function importFromOpp(what, side) {
     d.bills = clone(src.detail.bills); d.transport = clone(src.detail.transport);
     d.enabled = true;
   } else if (what === 'damages') {
-    const has = d.medicalOther.length || d.care.length || d.otherActive.length || d.otherPassive.length || d.solatium.length || d.brace.amount || d.hospMisc.daily || d.kyugyo.periods.some((p) => p.daily) || d.ippitsu.periods.some((p) => p.income);
+    const has = d.tsukisoi.length || d.carePast.length || d.careFuture.length || d.medicalOther.length || d.care.length || d.otherActive.length || d.otherPassive.length || d.solatium.length || d.brace.amount || d.hospMisc.daily || d.kyugyo.periods.some((p) => p.daily) || d.ippitsu.periods.some((p) => p.income);
     if (has && !ask(`今の損害項目（積極損害・休業損害・逸失利益・消極損害・慰謝料）の入力を、${src.label}の入力で置き換えます。よろしいですか。`)) return;
     const sd = src.detail;
     for (const key of ['medicalOther', 'care', 'otherActive', 'otherPassive', 'solatium']) d[key] = strip(clone(sd[key]));
+    for (const key of ['tsukisoi', 'carePast', 'careFuture']) d[key] = [];
     for (const key of ['brace', 'hospMisc', 'hospCare', 'kyugyo', 'ippitsu']) d[key] = clone(sd[key]);
     d.enabled = true;
   } else if (what === 'rates') {
@@ -639,6 +720,13 @@ function calcValues() {
     m[`ky.${i}.start`] = p.start && (kp.end || kp.daily || kp.days) ? wareki(p.start) : '';
     m[`ky.${i}.days`] = d.kyugyo.periods[i].mode === '休業期間' && p.days ? `${p.days}日` : '';
     m[`ky.${i}.amount`] = p.amount ? yen(p.amount) : '';
+  });
+  c.tsukisoi.forEach((x, i) => { m[`ts.${i}.amount`] = x.amount ? `${yen(x.amount)}（${x.days}日）` : ''; });
+  c.carePast.forEach((x, i) => { m[`cp.${i}.amount`] = x.amount ? `${yen(x.amount)}${x.unit !== '実費' ? `（${x.count}${x.unit === '日額' ? '日' : 'か月'}）` : ''}` : ''; });
+  c.careFuture.forEach((x, i) => {
+    m[`cf.${i}.start`] = x.startAge !== null ? `${x.startAge}歳${x.endAge !== null ? `〜${x.endAge}歳` : ''}` : '';
+    m[`cf.${i}.coef`] = x.coef ? x.coef.toFixed(4) : '';
+    m[`cf.${i}.amount`] = x.amount ? yen(x.amount) : '';
   });
   c.iPeriods.forEach((p, i) => {
     const used = d.ippitsu.periods[i].endAge !== '';
@@ -1063,6 +1151,7 @@ function onClick(e) {
       if (key === 'treatments') row.kind = '通院';
       if (key === 'solatium') row.kind = '通院慰謝料';
       if (key === 'liability') row.basis = '民法７０９条';
+      if (btn.dataset.label) row.label = btn.dataset.label;
       if (key === 'bills' || key === 'transport') { const prev = list[list.length - 1]; if (prev) row.hospital = prev.hospital; }
       list.push(row);
     } else list.splice(i, 1);

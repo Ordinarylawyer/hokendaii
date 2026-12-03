@@ -31,8 +31,12 @@ export function build() {
     }),
     jibaiLimits: read('jibai_limits.json'),
     legalRates: read('legal_rates.json'),
+    lifeTables: (() => {
+      const lt = read('life_tables.json');
+      return { source: lt._meta.source, sourceUrl: lt._meta.source_url, tables: lt.tables.map((t) => ({ year: t.year, label: t.label, published: t.published, url: t.url, male: t.male, female: t.female })) };
+    })(),
   };
-  return `// このファイルは tools/build-data.mjs が data/*.json から作ります。直接直さないでください。\nexport const DATA = ${JSON.stringify(data, null, 1)};\n`;
+  return `// このファイルは tools/build-data.mjs が data/*.json から作ります。直接直さないでください。\nexport const DATA = ${JSON.stringify(data, null, 1).replace(/\[\n\s+([-\d.,\n\s]+?)\n\s+\]/g, (m, body) => `[${body.replace(/\s+/g, '')}]`)};\n`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
