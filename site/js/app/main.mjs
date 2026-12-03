@@ -437,7 +437,7 @@ function secOppSummary() {
     <p class="hint">${sides.length ? `入力のある欄：${sides.map((x) => esc(x.label)).join('、')}。各項目の入力欄の下に、これらの欄の主張を出しています。` : '自分の欄のほかに入力のある欄はありません。'}自分の欄は「${esc(own.label)}」です（「書き出し」の欄で変えられます）。${ownHas ? `読み込んだファイルの「${esc(own.label)}」の欄にはすでに入力があり、書き出すと上書きします。` : ''}</p>
     <div class="btns">
       ${opp.caseHasData ? btn('case', '', '事案の概要を取り込む') : ''}
-      ${sides.map((x) => `${btn('bills', x.side, `${x.label}の治療費等を取り込む`)}${btn('damages', x.side, `${x.label}の損害項目を取り込む`)}${btn('rates', x.side, `${x.label}の素因減額・過失割合を取り込む`)}${x.payments.length ? btn('payments', x.side, `${x.label}の既払金を取り込む`) : ''}`).join('')}
+      ${sides.map((x) => `${btn('bills', x.side, `${x.label}の治療費等を取り込む`)}${btn('damages', x.side, `${x.label}の損害項目を取り込む`)}${btn('rates', x.side, `${x.label}の素因減額・過失割合・弁護士費用を取り込む`)}${x.payments.length ? btn('payments', x.side, `${x.label}の既払金を取り込む`) : ''}`).join('')}
     </div>
     <div id="opp-table"></div>
   </div>`;
@@ -460,9 +460,19 @@ const rowRange = (first, n) => Array.from({ length: n }, (_, i) => first + i);
 function updateOppTable(v) {
   const el = $('#opp-table');
   if (!el || !opp) return;
-  let mine = null;
-  if (v.ok) {
-    const w = buildWrites(state, v, { ...state.kyotsu, writeCase: true });
+  let mine = null, skipped = 0;
+  let st = state, vv = v;
+  if (!vv.ok) {
+    // 支払日のない既払金があって計算できないときは、それを除いて仮に計算する（対照表を見るため）
+    const dateless = state.payments.filter((p) => !/^\d{4}-\d{2}-\d{2}$/.test(p.date || ''));
+    if (dateless.length) {
+      st = { ...state, payments: state.payments.filter((p) => !dateless.includes(p)) };
+      vv = run(st);
+      skipped = dateless.length;
+    }
+  }
+  if (vv.ok) {
+    const w = buildWrites(st, vv, { ...state.kyotsu, writeCase: true });
     mine = readKyotsu(applyWrites(opp.sheets, w.cells)).sides[state.kyotsu.side];
   }
   const cols = [...oppSides(), ...(mine ? [{ ...mine, label: `こちらの入力（${SIDES[state.kyotsu.side].label}）` }] : [])];
@@ -484,6 +494,8 @@ function updateOppTable(v) {
     <tr><td>弁護士費用</td>${cols.map((c) => cell(c.attorney)).join('')}</tr>
     <tr class="total"><th>合計</th>${cols.map((c) => cell(c.total)).join('')}</tr>
   </tbody></table></div>
+  ${mine && skipped ? `<p class="msg warn">支払日のない既払金が ${skipped} 件あるので、「こちらの入力」はそれを除いて仮に計算しています。「計算」の画面で支払日を入れてください。</p>` : ''}
+  ${!vv.ok ? '<p class="msg warn">「こちらの入力」は、入力を直すと出ます（「計算」の画面のエラーを確かめてください）。</p>' : ''}
   ${!state.payments.length ? '<p class="msg warn">「こちらの入力」の損害の填補（既払金）は、「計算」の画面の「既払金・保険給付」に入れたものから計算します。まだ入っていません（相手方の欄から取り込むときは、上の「既払金を取り込む」を使ってください）。</p>' : ''}
   <p class="hint">読み込んだ欄の金額は、Excel が保存した計算結果か、入力欄から計算し直した額です。「—」は入力がないか、労災・人傷の自動計算の結果がファイルに保存されていないため分からないものです（Excel で開いて保存し直すと読めます）。</p>`;
 }
@@ -498,7 +510,7 @@ function importFromOpp(what, side) {
   const k = state.case, d = state.detail;
   if (what === 'payments') {
     if (state.payments.length && !ask(`今の既払金・保険給付の入力を、${src.label}の「損害の填補等」の欄で置き換えます。よろしいですか。`)) return;
-    state.payments = src.payments.map((p) => ({ date: p.date, type: p.type, amount: String(p.amount), application: '', note: p.note || (p.date ? '' : '支払日を入れてください'), niniKind: p.niniKind || 'other' }));
+    state.payments = src.payments.map((p) => ({ date: p.date, type: p.type, amount: String(p.amount), application: p.application || '', note: p.note || (p.date ? '' : '支払日を入れてください'), niniKind: p.niniKind || 'other' }));
     Object.assign(state, normalize(state));
     screen = 'main';
     renderForm(); renderResult();
@@ -524,6 +536,11 @@ function importFromOpp(what, side) {
   } else if (what === 'rates') {
     state.basic.predispositionPercent = src.predisposition ? String(Math.round(src.predisposition * 10000) / 100) : '';
     state.basic.negligencePercent = src.negligence ? String(Math.round(src.negligence * 10000) / 100) : '';
+    // 弁護士費用：控除後の額のちょうど 1 割（円未満切捨て）なら割合で、そうでなければ金額で
+    if (src.attorney) {
+      if (src.afterPay && Math.floor(src.afterPay * 0.1) === src.attorney) Object.assign(state.options, { attorneyMode: 'rate', attorneyPercent: '10' });
+      else Object.assign(state.options, { attorneyMode: 'amount', attorneyAmount: String(src.attorney) });
+    }
   }
   Object.assign(state, normalize(state));
   renderForm(); renderResult();

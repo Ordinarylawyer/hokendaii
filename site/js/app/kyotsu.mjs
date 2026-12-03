@@ -223,8 +223,12 @@ export function buildWrites(state, view, opts) {
   // 法定充当・元本充当で元本に充てた額
   const principalPart = (p) => { const l = payLog(p); return l ? (l.toPrincipal ?? l.amount ?? 0) : 0; };
   const legalNote = (p) => {
+    // 支払ごとに支払日と支払額を書く（読み込み直したときに既払金として戻せるように）
     const l = payLog(p);
-    return l && l.toInterest ? `${p.date} 支払 ${yen(p.amount)}（うち遅延損害金 ${yen(l.toInterest)}、元本 ${yen(l.toPrincipal)}）` : '';
+    if (!l) return '';
+    if (l.toInterest) return `${p.date} 支払 ${yen(p.amount)}（うち遅延損害金 ${yen(l.toInterest)}、元本 ${yen(l.toPrincipal)}）`;
+    const how = l.step.includes('確定遅延損害金') ? '確定遅延損害金は別に請求' : l.step.includes('免除') ? '遅延損害金は請求しない' : '法定充当';
+    return `${p.date} 支払 ${yen(p.amount)}（元本に充当・${how}）`;
   };
   const opinion = [];
   const o = view.opt;
