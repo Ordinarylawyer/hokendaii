@@ -3,7 +3,7 @@ import { compute, allocateJibaiCap, allocateFund, BENEFITS, GROUPS, DEFAULT_OPTI
 import { DATA } from '../data.mjs';
 import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
-import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS } from './detail.mjs';
+import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 
 export const VERSION = 1;
@@ -320,10 +320,21 @@ export function normalize(obj) {
   // 前の版の保存データ（任意保険の初期値の欄がない）は、自賠責と同じ初期値で計算していたので、それに合わせる
   if (obj.options && typeof obj.options === 'object' && !('applicationNini' in obj.options)) s.options.applicationNini = s.options.application;
   for (const k of ['application', 'applicationNini']) if (!['legal', 'principal_plus_interest', 'principal_waive'].includes(s.options[k])) s.options[k] = base.options[k];
-  s.case = deepNormalize(obj.case, base.case);
+  // 前の版の後遺障害（等級を文字で持つ。主張に「自賠責認定と同じ」と書いたもの）は、選択式の形に直してから読む
+  const rawCase = obj.case && typeof obj.case === 'object' ? { ...obj.case } : obj.case;
+  if (rawCase && Array.isArray(rawCase.sequelae)) {
+    rawCase.sequelae = rawCase.sequelae.map((q) => {
+      if (!q || typeof q !== 'object') return q;
+      const x = { ...q };
+      if (/^\s*自賠責(の)?認定と同じ\s*$/.test(x.claim || '')) { x.same = true; x.claim = ''; }
+      return migrateSequela(x);
+    });
+  }
+  s.case = deepNormalize(rawCase, base.case);
   s.detail = deepNormalize(obj.detail, base.detail);
-  // 前の版の「自賠責認定と同じ」の文字は、チェックに置き換える
-  for (const q of s.case.sequelae) if (/^\s*自賠責(の)?認定と同じ\s*$/.test(q.claim)) { q.same = true; q.claim = ''; }
+  const ok = (c) => c === '' || GRADE_CODES.some(([k]) => k === c);
+  for (const q of s.case.sequelae) { if (!ok(q.jibaiCode)) q.jibaiCode = ''; if (!ok(q.claimCode)) q.claimCode = ''; }
+  if (s.case.sequelaeGrade !== 'auto' && !ok(s.case.sequelaeGrade)) s.case.sequelaeGrade = '';
   for (const t of s.detail.transport) if (!TRANSPORT_METHODS.includes(t.method)) t.method = TRANSPORT_METHODS[0];
   s.kyotsu = { ...base.kyotsu, ...pickKnown(obj.kyotsu, base.kyotsu) };
   s.damages = Array.isArray(obj.damages) ? obj.damages.map((d) => ({ group: GROUPS[d?.group] ? d.group : 'other', label: str(d?.label), amount: str(d?.amount) })) : base.damages;
@@ -339,7 +350,7 @@ export const ROW_SHAPES = {
   vehicles: { side: '', type: '', regNo: '', driver: '', owner: '' },
   liability: { subject: '', basis: '', detail: '', evidence: '' },
   treatments: { name: '', kind: '', start: '', end: '' },
-  sequelae: { part: '', jibai: '', same: false, claim: '' },   // same：主張する等級が自賠責の認定と同じ
+  sequelae: { part: '', jibaiCode: '', jibaiNo: '', same: false, claimCode: '', claimNo: '' },   // 等級は GRADE_CODES の符号と号。same：主張する等級が自賠責の認定と同じ
   bills: { hospital: '', ym: '', inDays: '', outDays: '', amount: '', evidence: '', note: '' },
   transport: { hospital: '', method: '公共交通機関', oneWay: '', km: '', perKm: '', days: '', evidence: '', note: '' },   // method：公共交通機関（片道の運賃）／自家用車（片道の距離 × 1km あたりの額）
   tsukisoi: { label: '', price: '', count: '', reason: '', evidence: '' },   // 通院付添費：日額 × 付添日数（空なら通院日数）
@@ -387,11 +398,13 @@ export function stateFromExample(ex) {
   s.damages = JSON.parse(JSON.stringify(e.damages));
   s.payments = JSON.parse(JSON.stringify(e.payments));
   if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
+  s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
   if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };
   // 架空の設例には、共通書式に沿った入力を付けてある（費目ごとの合計は「費目ごとの金額」と同じ）
   const extra = EXAMPLE_DETAILS[ex.id];
   if (extra) {
     s.case = { ...s.case, ...JSON.parse(JSON.stringify(extra.case || {})) };
+    s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
     s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(extra.detail || {})), enabled: true };
   }
   return normalize(s);

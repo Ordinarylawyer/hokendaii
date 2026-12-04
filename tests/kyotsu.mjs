@@ -161,7 +161,7 @@ await t('自家用車の通院交通費・後遺障害の「自賠責認定と�
   assert.equal(C.K72, '14級9号');                                                               // 「自賠責認定と同じ」なら自賠責の等級を書く
   // 前の版の JSON（「自賠責認定と同じ」の文字）は、チェックに置き換える
   const old = normalize({ ...s, case: { ...s.case, sequelae: [{ part: '頚部痛', jibai: '14級9号', claim: '自賠責認定と同じ' }] } });
-  assert.deepEqual(old.case.sequelae[0], { part: '頚部痛', jibai: '14級9号', same: true, claim: '' });
+  assert.deepEqual(old.case.sequelae[0], { part: '頚部痛', jibaiCode: 'II-14', jibaiNo: '9', same: true, claimCode: '', claimNo: '' });
 });
 
 await t('読み込み：原告側の欄を写す式をたどり、例示の文字は入力としない', () => {

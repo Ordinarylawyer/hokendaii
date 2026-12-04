@@ -2,7 +2,7 @@
 // kyotsu.mjs の書き込み（buildWrites）の逆。数式のセルは、保存されている計算結果があればそれを使い、
 // なければ入力欄から計算し直す（小計・合計・治療費・通院交通費・休業損害・逸失利益）。
 import { SHEETS, SIDES } from './kyotsu.mjs';
-import { computeDetail, emptyDetail, emptyCase, MAX } from './detail.mjs';
+import { computeDetail, emptyDetail, emptyCase, MAX, migrateSequela } from './detail.mjs';
 import { serialDate } from './xlsx.mjs';
 import { legalRate } from './model.mjs';
 import { BENEFITS } from '../engine/engine.mjs';
@@ -76,9 +76,10 @@ export function readCase(sheets) {
   k.sequelae = [];
   for (let i = 0; i < MAX.sequelae; i++) {
     const r = 72 + i;
-    const q = { part: str(C(`E${r}`)), jibai: str(C(`I${r}`)), claim: str(C(`K${r}`)), same: false };
-    if (q.jibai && q.claim === q.jibai) { q.same = true; q.claim = ''; }
-    if (q.part || q.jibai || q.claim) k.sequelae.push(q);
+    const jibai = str(C(`I${r}`)), claim = str(C(`K${r}`));
+    const q = migrateSequela({ part: str(C(`E${r}`)), jibai: jibai === '●級●号' ? '' : jibai, claim, same: !!jibai && claim === jibai });
+    if (q.same) { q.claimCode = ''; q.claimNo = ''; }
+    if (q.part || q.jibaiCode || q.claimCode) k.sequelae.push(q);
   }
   k.sequelaeClaim = str(C('F78')); k.other = str(C('E79'));
   // 共通書式に初めから入っている例示の値（事故日 2023/1/1・12時、生年月日 1999/1/1、症状固定日 2024/1/1）は、入力がないものとして扱う

@@ -25,7 +25,7 @@ export function emptyCase() {
     birth: '', job: '', injury: '',
     treatments: [],
     fixedLabel: '症状固定日', fixedDate: '',
-    sequelae: [], sequelaeClaim: '', other: '',
+    sequelae: [], sequelaeGrade: '', sequelaeClaim: '', other: '',
   };
 }
 
@@ -168,14 +168,69 @@ export function lossRateOf(grade) {
   const g = Number(grade);
   return g >= 1 && g <= 14 ? LOSS_RATES.byGrade[g - 1] : null;
 }
-// 後遺障害の欄（主張する等級、なければ自賠責の認定）から、最も重い等級を読む（「別表第二 14級9号」「併合12級」など）
+// ---------- 後遺障害の等級（選択式）と併合 ----------
+// 等級の符号：'I-1'・'I-2'（別表第一）、'II-1'〜'II-14'（別表第二）、'none'（非該当）、''（未入力）
+export const GRADE_CODES = [['', '—'], ['none', '非該当'], ['I-1', '別表第一 1級'], ['I-2', '別表第一 2級'], ...Array.from({ length: 14 }, (_, i) => [`II-${i + 1}`, `${i + 1}級`])];
+export const gradeNum = (code) => { const m = /^(I|II)-(\d+)$/.exec(code || ''); return m ? Number(m[2]) : null; };
+export const gradeLabel = (code) => (GRADE_CODES.find(([k]) => k === code) || ['', ''])[1];
+// 共通書式に書く文字（「14級9号」「別表第一 2級1号」「非該当」）
+export function gradeText(code, no) {
+  if (!code) return '';
+  if (code === 'none') return '非該当';
+  const g = gradeNum(code);
+  return `${code.startsWith('I-') ? '別表第一 ' : ''}${g}級${no ? `${no}号` : ''}`;
+}
+// 文字から等級を読む（前の版の保存データ・共通書式の読み込み）。読めなければ null
+export function parseGrade(text) {
+  const t = String(text || '').normalize('NFKC').replace(/\s+/g, '');
+  if (!t) return { code: '', no: '' };
+  if (/^(非該当|なし|無)$/.test(t)) return { code: 'none', no: '' };
+  const m = /^(?:別表第?([一二12]))?(?:併合)?第?(\d{1,2})級(?:(\d+)号)?/.exec(t.replace(/^併合/, ''));
+  if (!m) return null;
+  const table = m[1] === '一' || m[1] === '1' ? 'I' : 'II';
+  const g = Number(m[2]);
+  if (table === 'I' ? g > 2 : g > 14) return null;
+  return { code: `${table}-${g}`, no: m[3] || '' };
+}
+// 前の版の形（jibai・claim を文字で持つ）から、選択式の形にする
+export function migrateSequela(q) {
+  if (!q || typeof q !== 'object') return q;
+  if ('jibaiCode' in q && 'claimCode' in q) return q;
+  const j = parseGrade(q.jibai), c = parseGrade(q.claim);
+  const r = { part: q.part || '', jibaiCode: j ? j.code : '', jibaiNo: j ? j.no : '', same: !!q.same, claimCode: c ? c.code : '', claimNo: c ? c.no : '' };
+  const lost = [!j && q.jibai ? `自賠責：${q.jibai}` : '', !c && q.claim ? `主張：${q.claim}` : ''].filter(Boolean);
+  if (lost.length) r.part = [r.part, `（${lost.join('、')}）`].join('');
+  return r;
+}
+export const sequelaCode = (q) => (q.same ? q.jibaiCode : (q.claimCode || ''));
+// 併合（自動車損害賠償保障法施行令2条1項3号ロ〜ホ）：別表第二の後遺障害が二以上あるとき、
+//   5級以上が二以上 → 重い方の3級上位、8級以上が二以上 → 2級上位、13級以上が二以上 → 1級上位、それ以外 → 重い方の等級（1級が上限）。
+//   別表第一（介護を要する後遺障害）があるときは、その等級による（別表第二との組合せは扱わない）。
+//   同号ニの保険金額の調整（合算額が上限）は等級ではなく金額の話なので、ここでは扱わない。
+export function mergeGrades(codes) {
+  const cs = codes.filter((c) => c && c !== 'none');
+  if (!cs.length) return null;
+  const t1 = cs.filter((c) => c.startsWith('I-')).map(gradeNum).sort((a, b) => a - b);
+  if (t1.length) return { code: `I-${t1[0]}`, merged: false, text: `別表第一 ${t1[0]}級` };
+  const gs = cs.map(gradeNum).sort((a, b) => a - b);
+  if (gs.length === 1) return { code: `II-${gs[0]}`, merged: false, text: `${gs[0]}級` };
+  const [g1, g2] = gs;
+  const up = g2 <= 5 ? 3 : g2 <= 8 ? 2 : g2 <= 13 ? 1 : 0;
+  const item = g2 <= 5 ? 'ロ' : g2 <= 8 ? 'ハ' : g2 <= 13 ? 'ニ' : 'ホ';
+  const g = Math.max(1, g1 - up);
+  const why = up ? `${g2 <= 5 ? '5級' : g2 <= 8 ? '8級' : '13級'}以上が二以上あるので、重い方（${g1}級）の${up}級上位` : '重い方の等級';
+  return { code: `II-${g}`, merged: true, text: `併合${g}級（${gs.map((x) => `${x}級`).join('・')}。自賠法施行令2条1項3号${item}：${why}）` };
+}
+// 採用する等級：選んでいればそれ、なければ併合の結果
+export function adoptedGrade(kase) {
+  const auto = mergeGrades((kase.sequelae || []).map(sequelaCode));
+  const chosen = kase.sequelaeGrade || '';
+  if (chosen && chosen !== 'auto') return { code: chosen, auto, chosen: true };
+  return { code: auto ? auto.code : '', auto, chosen: false };
+}
+// 労働能力喪失率・後遺障害慰謝料の等級の初期値（数字）
 export function gradeFromSequelae(kase) {
-  const gs = (kase.sequelae || []).map((s) => {
-    const txt = s.same ? s.jibai : (s.claim || s.jibai);
-    const m = String(txt || '').normalize('NFKC').match(/(\d{1,2})\s*級/);
-    return m ? Number(m[1]) : null;
-  }).filter((g) => g >= 1 && g <= 14);
-  return gs.length ? Math.min(...gs) : null;
+  return gradeNum(adoptedGrade({ ...kase, sequelae: (kase.sequelae || []).map(migrateSequela) }).code);
 }
 
 // 逸失利益の終期の目安（111頁）：原則67歳。症状固定時の年齢が67歳を超えるとき、
