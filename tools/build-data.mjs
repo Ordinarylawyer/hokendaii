@@ -36,6 +36,9 @@ export function build() {
       return { source: lt._meta.source, sourceUrl: lt._meta.source_url, tables: lt.tables.map((t) => ({ year: t.year, label: t.label, published: t.published, url: t.url, male: t.male, female: t.female })) };
     })(),
   };
+  // 労働能力喪失率表（昭和32年7月2日基発第551号）
+  const lr = read('loss_rates.json');
+  data.lossRates = { source: lr._meta.source, byGrade: lr.byGrade };
   // 赤い本（令和8年版 上巻）の基準額（計算に使う。版と頁を出典として明記）
   const ah = read('akai_hon.json');
   data.akaiHon = { meta: ah._meta, standards: ah.standards, tables: ah.tables };

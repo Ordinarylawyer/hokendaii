@@ -162,6 +162,22 @@ export function akaiSequela(grade) {
   const s = AKAI.standards.sequela;
   return { amount: s.byGrade[g - 1], text: `${g}級。${akaiSrc(s.page)}の基準 ${yenStr(s.byGrade[g - 1])}` };
 }
+// 労働能力喪失率表（労働省労働基準局長通牒 昭和32年7月2日基発第551号）
+export const LOSS_RATES = DATA.lossRates;
+export function lossRateOf(grade) {
+  const g = Number(grade);
+  return g >= 1 && g <= 14 ? LOSS_RATES.byGrade[g - 1] : null;
+}
+// 後遺障害の欄（主張する等級、なければ自賠責の認定）から、最も重い等級を読む（「別表第二 14級9号」「併合12級」など）
+export function gradeFromSequelae(kase) {
+  const gs = (kase.sequelae || []).map((s) => {
+    const txt = s.same ? s.jibai : (s.claim || s.jibai);
+    const m = String(txt || '').normalize('NFKC').match(/(\d{1,2})\s*級/);
+    return m ? Number(m[1]) : null;
+  }).filter((g) => g >= 1 && g <= 14);
+  return gs.length ? Math.min(...gs) : null;
+}
+
 // 逸失利益の終期の目安（111頁）：原則67歳。症状固定時の年齢が67歳を超えるとき、
 //   または症状固定時から67歳までの年数が平均余命（簡易生命表）の2分の1より短いときは、平均余命の2分の1
 export function akaiLossEnd(life, kase, base) {

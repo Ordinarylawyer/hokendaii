@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
-import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
+import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -344,6 +344,17 @@ function funeralNote(d) {
   const over = d.otherActive.filter((r) => /葬儀|葬祭/.test(r.label || '') && Number(String(r.amount).replace(/[,，]/g, '')) > cap);
   return over.length ? `<p class="msg warn">葬儀費が${yen(cap)}を超えています。赤い本の基準は${yen(cap)}（これを下回る場合は実費）です（${esc(akaiSrc(AKAI.standards.funeral.page))}）。</p>` : '';
 }
+// 後遺障害等級から労働能力喪失率（労働能力喪失率表）を入れる
+let lossGrade = '';
+function lossRatePanel() {
+  const guess = gradeFromSequelae(state.case);
+  const g = lossGrade || (guess ? String(guess) : '');
+  const rate = lossRateOf(g);
+  const ps = state.detail.ippitsu.periods;
+  return `<div class="presets"><label class="inline">等級から喪失率を入れる<select data-act="lossGrade" aria-label="後遺障害等級">${['', ...LOSS_RATES.byGrade.map((_, i) => String(i + 1))].map((k) => `<option value="${k}"${k === g ? ' selected' : ''}>${k ? `${k}級（${LOSS_RATES.byGrade[Number(k) - 1]}%）` : '等級を選ぶ'}</option>`).join('')}</select></label>
+    ${ps.map((_, i) => `<button type="button" class="btn small light2" data-act="lossRateFill" data-i="${i}" data-grade="${esc(g)}"${rate === null ? ' disabled' : ''}>期間${i + 1}に入れる</button>`).join('')}
+    <span class="sm">${esc(LOSS_RATES.source)}の労働能力喪失率表の値です${!lossGrade && guess ? `（後遺障害の欄から${guess}級を選んでいます）` : ''}。</span></div>`;
+}
 function lossEndPanel(cd) {
   const r = akaiLossEnd(state.detail.life, state.case, { accidentDate: state.basic.accidentDate });
   return `<p class="presets"><button type="button" class="btn small light2" data-act="akaiLossEnd"${r.ok ? '' : ' disabled'}>終期の目安を入れる（赤い本 111頁）</button><span class="sm">${esc(r.ok ? r.text : r.msg)}${r.ok ? '。基礎収入を入れた最後の期間の終期に入れます。' : ''}</span></p>`;
@@ -456,6 +467,7 @@ function secDetailDamages() {
       <td class="n w4">${numIn(`detail.ippitsu.periods.${i}.livingRate`, '生活費控除率')}</td><td class="n">${calc(`ip.${i}.start`)}</td><td class="n w4">${numIn(`detail.ippitsu.periods.${i}.endAge`, '終期年齢')}</td>
       <td class="n">${calc(`ip.${i}.coef`)}</td><td class="n">${calc(`ip.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${lossRatePanel()}
     ${lossEndPanel(cd)}
     ${wagePanel('ippitsu')}
     ${oppLines([38])}
@@ -1242,6 +1254,15 @@ function onClick(e) {
     if (!part.reason) part.reason = note;
     renderForm(); renderResult(); return;
   }
+  if (act === 'lossRateFill') {
+    const g = btn.dataset.grade, rate = lossRateOf(g);
+    if (rate === null) return;
+    const ip = state.detail.ippitsu;
+    ip.periods[i].lossRate = String(rate);
+    const note = `期間${i + 1}：${g}級の労働能力喪失率${rate}%（${LOSS_RATES.source}）`;
+    if (!ip.reason.includes(note)) ip.reason = [ip.reason, note].filter(Boolean).join('。');
+    renderForm(); renderResult(); return;
+  }
   if (act === 'akaiLossEnd') {
     const d = state.detail;
     const r = akaiLossEnd(d.life, state.case, { accidentDate: state.basic.accidentDate });
@@ -1335,6 +1356,7 @@ function onChangeSelectAct(e) {
     if (ex.note) state.meta.memo = ex.note;
     renderForm(); renderResult();
   }
+  if (el.dataset.act === 'lossGrade') { lossGrade = el.value; renderForm(); }
 }
 
 function onLoadFile(e) {
