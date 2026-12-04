@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
-import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
+import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -263,7 +263,7 @@ function careTables(c) {
     { key: 'reason', label: '理由等', ph: (r, i) => c.tsukisoi[i]?.autoReason || '' },
     { key: 'evidence', label: '証拠', w: 5 },
   ], { max: roomFor('tsukisoi'), add: null })}
-  <p class="hint">日額 × 付添日数です（円未満は切り捨て）。付添日数を空けると、上の「治療費・文書料」の通院日数の合計を使います。理由等を空けると、計算式を書きます。</p>` : '';
+  <p class="hint">日額 × 付添日数です（円未満は切り捨て）。日額の下書きは${esc(akaiSrc(AKAI.standards.tsukisoi.page))}の基準（${yen(AKAI.standards.tsukisoi.daily)}）です。付添日数を空けると、上の「治療費・文書料」の通院日数の合計を使います。理由等を空けると、計算式を書きます。</p>` : '';
   return { ts };
 }
 
@@ -306,7 +306,7 @@ function careSection(c) {
       : `<label>使う表${sel('detail.life.pick', Object.entries(LIFE_TABLE_PICKS), '使う表', ' data-rerender="1"')}</label><label>年未満の端数${sel('detail.life.rounding', Object.entries(LIFE_ROUNDINGS), '年未満の端数', ' data-rerender="1"')}</label>`}
   </div>
   <p class="${life.ok ? 'msg info' : 'msg warn'}">${esc(life.ok ? life.text : life.msg)}${life.note ? ` ${esc(life.note)}` : ''}</p>
-  <p class="hint">1行が1つの期間です（例：親族介護 → 職業介護）。1行目の始期は既払介護費の最後の終期の年齢（既払介護費がなければ症状固定時の年齢）、2行目からは前の行の終期です。金額は 年額（日額 × 365、月額 × 12）× ライプニッツ係数 で、係数は逸失利益と同じく症状固定時を基準に法定利率で計算します（民法417条の2第2項・722条1項）。
+  <p class="hint">近親者付添人の日額の基準は ${yen(AKAI.standards.careFuture.daily)}、職業付添人は実費全額です（${esc(akaiSrc(AKAI.standards.careFuture.page))}）。1行目の単価の下書きは近親者付添人の基準です。1行が1つの期間です（例：親族介護 → 職業介護）。1行目の始期は既払介護費の最後の終期の年齢（既払介護費がなければ症状固定時の年齢）、2行目からは前の行の終期です。金額は 年額（日額 × 365、月額 × 12）× ライプニッツ係数 で、係数は逸失利益と同じく症状固定時を基準に法定利率で計算します（民法417条の2第2項・722条1項）。
   平均余命は、厚生労働省「簡易生命表」（${esc(DATA.lifeTables.tables[0].label)}〜${esc(DATA.lifeTables.tables[DATA.lifeTables.tables.length - 1].label)}）の男女別・年齢別の平均余命を使います。「その日に公表済みの最新の表」は、基準日までに公表された表のうち最新のもの、「その年の表」は基準日の年の表です（公表は毎年7月ごろ）。
   介護保険の給付見込みは、論点 U12 で「将来の給付見込みも控除する」を選んだときだけ使います。出典：<a href="${esc(DATA.lifeTables.sourceUrl)}" target="_blank" rel="noopener">${esc(DATA.lifeTables.source)}</a></p>` : '';
   return past + future;
@@ -334,6 +334,50 @@ function secDamages() {
     <p><button type="button" class="btn light2" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>` : ''}
     <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は扱いません。</p>
   </section>`;
+}
+
+// ---------- 赤い本（令和8年版 上巻）の基準から入れる ----------
+const akaiOpen = new Set();
+const akaiDetails = (id, title, body) => `<details class="wage" data-akai="${id}"${akaiOpen.has(id) ? ' open' : ''}><summary>${esc(title)}</summary>${body}</details>`;
+function funeralNote(d) {
+  const cap = AKAI.standards.funeral.cap;
+  const over = d.otherActive.filter((r) => /葬儀|葬祭/.test(r.label || '') && Number(String(r.amount).replace(/[,，]/g, '')) > cap);
+  return over.length ? `<p class="msg warn">葬儀費が${yen(cap)}を超えています。赤い本の基準は${yen(cap)}（これを下回る場合は実費）です（${esc(akaiSrc(AKAI.standards.funeral.page))}）。</p>` : '';
+}
+function lossEndPanel(cd) {
+  const r = akaiLossEnd(state.detail.life, state.case, { accidentDate: state.basic.accidentDate });
+  return `<p class="presets"><button type="button" class="btn small light2" data-act="akaiLossEnd"${r.ok ? '' : ' disabled'}>終期の目安を入れる（赤い本）</button><span class="sm">${esc(r.ok ? r.text : r.msg)}${r.ok ? '。基礎収入を入れた最後の期間の終期に入れます。' : ''}</span></p>`;
+}
+function solatiumPanel(cd) {
+  const a = state.detail.akai;
+  const inj = akaiInjury(a);
+  const st = AKAI.standards;
+  const seq = akaiSequela(a.grade);
+  const death = st.death.items;
+  const di = death.findIndex((x) => x[0] === a.death);
+  const dAmt = di < 0 ? null : (death[di][1] === death[di][2] ? death[di][1] : (a.deathAmount !== '' ? Number(a.deathAmount) : null));
+  const body = `
+    <h4 class="sub2">入通院慰謝料（別表I・II）</h4>
+    <div class="grid4">
+      <label>使う表${sel('detail.akai.table', [['I', '別表I（原則）'], ['II', '別表II（むち打ち症で他覚所見がない場合等）']], '使う表', ' data-rerender="1"')}</label>
+      <label>入院日数${numIn('detail.akai.inDays', '入院日数', ` data-rerender="1" placeholder="${cd.inDaysTotal || ''}"`)}</label>
+      <label>通院期間（日）${numIn('detail.akai.outDays', '通院期間（日）', ' data-rerender="1"')}</label>
+      <label>実通院日数${numIn('detail.akai.visits', '実通院日数', ` data-rerender="1" placeholder="${cd.outDaysTotal || ''}"`)}</label>
+      <label>増額（%）${numIn('detail.akai.up', '増額（%）', ' data-rerender="1" placeholder="例：20"')}</label>
+    </div>
+    <p><label class="check inline"><input type="checkbox" data-path="detail.akai.long" data-rerender="1"${a.long ? ' checked' : ''}>通院が長期にわたるので、実通院日数の${st.injury.longVisitFactor[a.table === 'II' ? 'II' : 'I']}倍を通院期間の目安にする（${esc(akaiSrc(st.injury.page))}）</label></p>
+    <p class="presets"><button type="button" class="btn small light2" data-act="akaiPeriods">治療経過から入院日数・通院期間・実通院日数を入れる</button></p>
+    <p class="${inj.ok ? 'msg info' : 'msg warn'}">${esc(inj.ok ? inj.text : inj.msg)}</p>
+    <p class="presets"><button type="button" class="btn small" data-act="akaiSolatium" data-kind="入通院慰謝料"${inj.ok ? '' : ' disabled'}>入通院慰謝料の行に入れる</button></p>
+    <h4 class="sub2">後遺障害慰謝料</h4>
+    <div class="grid4"><label>等級${sel('detail.akai.grade', [['', '選んでください'], ...st.sequela.byGrade.map((v, i) => [String(i + 1), `${i + 1}級（${yen(v)}）`])], '等級', ' data-rerender="1"')}</label></div>
+    <p class="presets"><button type="button" class="btn small" data-act="akaiSolatium" data-kind="後遺障害慰謝料"${seq ? '' : ' disabled'}>後遺障害慰謝料の行に入れる</button>${seq ? `<span class="sm">${esc(seq.text)}</span>` : ''}</p>
+    <h4 class="sub2">死亡慰謝料</h4>
+    <div class="grid4"><label>被害者${sel('detail.akai.death', [['', '選んでください'], ...death.map((x) => [x[0], `${x[0]}（${x[1] === x[2] ? yen(x[1]) : `${yen(x[1])}〜${yen(x[2])}`}）`])], '被害者', ' data-rerender="1"')}</label>
+      ${di >= 0 && death[di][1] !== death[di][2] ? `<label>額（${yen(death[di][1])}〜${yen(death[di][2])}）${numIn('detail.akai.deathAmount', '死亡慰謝料の額', ' data-rerender="1"')}</label>` : ''}</div>
+    <p class="presets"><button type="button" class="btn small" data-act="akaiSolatium" data-kind="死亡慰謝料"${dAmt ? '' : ' disabled'}>死亡慰謝料の行に入れる</button></p>
+    <p class="hint">赤い本（公益財団法人日弁連交通事故相談センター東京支部編『民事交通事故訴訟 損害賠償額算定基準』令和8年版上巻）の基準を、出典の頁を付けて引用しています（入通院慰謝料 218〜220頁、後遺障害慰謝料 223頁、死亡慰謝料 209頁）。入通院慰謝料は、30日を1月として月数にし、月に満たない日数は前後の月の額の差を日割りしています（この日割りは表の見方には書かれていない、このアプリの計算方法です）。表の範囲を超える月数は、表の見方4により1月につき「15月の基準額 − 14月の基準額」を加えます。表の中で記載のない欄（入院と通院の合計が20月を超える欄）は、入院が1月少ない欄に入院の差を、通院が1月少ない欄に通院の差を加えた額の大きい方としています（このアプリの扱い）。入れた額は下書きなので、事情に応じて直してください。</p>`;
+  return akaiDetails('solatium', '赤い本の基準から入れる', body);
 }
 
 // 賃金センサスから休業損害の日額・逸失利益の基礎収入を入れる（条件は休業損害と逸失利益で共通）
@@ -364,7 +408,8 @@ function secDetailDamages() {
   const d = state.detail;
   const cd = computeDetail(d, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
   const one = (key, label, extra = '') => `<tr><th>${esc(label)}</th><td class="n">${extra}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
-  const dailyRow = (key, label) => `<tr><th>${esc(label)}</th><td class="n"><span class="inl">${numIn(`detail.${key}.daily`, `${label}の日額`, ' placeholder="日額"')}×${numIn(`detail.${key}.days`, `${label}の日数`, ' placeholder="入院日数"')}</span>${calc(key)}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等" placeholder="空欄なら「日額×日数」"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
+  const stdBtn = (key) => { const s = AKAI.standards[key]; return `<button type="button" class="btn small light2" data-act="akaiDaily" data-key="${key}" title="${esc(`${s.label}：${s.note}（${akaiSrc(s.page)}）`)}">基準 ${yen(s.daily)}</button>`; };
+  const dailyRow = (key, label) => `<tr><th>${esc(label)}${stdBtn(key)}</th><td class="n"><span class="inl">${numIn(`detail.${key}.daily`, `${label}の日額`, ' placeholder="日額"')}×${numIn(`detail.${key}.days`, `${label}の日数`, ' placeholder="入院日数"')}</span>${calc(key)}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等" placeholder="空欄なら「日額×日数」"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
   return `<section class="card" id="k-active">
     <h2>積極損害</h2>
     <p class="hint">損害額の合計 ${calc('detail.total')}（弁護士費用は「計算」の画面で計算します。物損は扱いません）。</p>
@@ -376,7 +421,7 @@ function secDetailDamages() {
       <tr><th>通院交通費</th><td class="n">${calc('item.transport')}</td><td colspan="2" class="sm">上の「治療費・文書料」の合計</td></tr>
     </tbody></table></div>
     ${oppLines([8, 9, 10])}
-    <p class="hint">ここまでが共通書式の「療養費」（労災の療養給付の充当の対象。U10 案B）です。対象にしない費用は「その他積極損害」に入れます（共通書式マニュアル）。</p>
+    <p class="hint">「基準」を押すと、赤い本の基準の日額を入れます（入院雑費 ${yen(AKAI.standards.hospMisc.daily)}：${esc(akaiSrc(AKAI.standards.hospMisc.page))}、入院付添費は近親者付添人 ${yen(AKAI.standards.hospCare.daily)}・職業付添人は実費全額：${esc(akaiSrc(AKAI.standards.hospCare.page))}）。ここまでが共通書式の「療養費」（労災の療養給付の充当の対象。U10 案B）です。対象にしない費用は「その他積極損害」に入れます（共通書式マニュアル）。</p>
     <h3 class="sub">その他の療養費</h3>
     ${presetButtons([['detail.tsukisoi', '通院付添費']])}
     ${careTables(cd).ts}
@@ -389,7 +434,8 @@ function secDetailDamages() {
     <h3 class="sub">その他積極損害（葬儀費用など）</h3>
     ${presetButtons([['detail.otherActive', '葬儀費用', '葬儀費用']])}
     ${itemRows('detail.otherActive', '行を足す')}${oppLines(rowRange(31, MAX.otherActive))}
-    <p class="hint">項目名に「葬儀」「葬祭」を含む行は、葬儀費として扱います（労災の葬祭料等の充当の対象）。</p>
+    ${funeralNote(d)}
+    <p class="hint">項目名に「葬儀」「葬祭」を含む行は、葬儀費として扱います（労災の葬祭料等の充当の対象）。葬儀費は ${yen(AKAI.standards.funeral.cap)}、これを下回る場合は実際に支出した額が基準です（${esc(akaiSrc(AKAI.standards.funeral.page))}）。</p>
   </section>
   <section class="card" id="k-passive">
     <h2>休業損害</h2>
@@ -410,6 +456,7 @@ function secDetailDamages() {
       <td class="n w4">${numIn(`detail.ippitsu.periods.${i}.livingRate`, '生活費控除率')}</td><td class="n">${calc(`ip.${i}.start`)}</td><td class="n w4">${numIn(`detail.ippitsu.periods.${i}.endAge`, '終期年齢')}</td>
       <td class="n">${calc(`ip.${i}.coef`)}</td><td class="n">${calc(`ip.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${lossEndPanel(cd)}
     ${wagePanel('ippitsu')}
     ${oppLines([38])}
     <div class="grid2"><label>理由等<input data-path="detail.ippitsu.reason" value="${esc(d.ippitsu.reason)}"></label><label>証拠<input data-path="detail.ippitsu.evidence" value="${esc(d.ippitsu.evidence)}"></label></div>
@@ -420,6 +467,7 @@ function secDetailDamages() {
     <h2>慰謝料</h2>
     ${itemRows('detail.solatium', '行を足す', { key: 'kind', label: '項目', type: 'select', options: SOLATIUM_KINDS })}
     ${oppLines(rowRange(44, MAX.solatium))}
+    ${solatiumPanel(cd)}
   </section>`;
 }
 
@@ -1187,6 +1235,55 @@ function onClick(e) {
   if (act === 'closeFilled') { filled = null; opp = null; exportTarget = 'new'; templateMsg = ''; renderForm(); renderResult(); return; }
   if (act === 'oppImport') { importFromOpp(btn.dataset.what, btn.dataset.side); return; }
   if (act === 'forgetTemplate') { forgetTemplate().catch(() => {}); storedTemplate = null; if (template?.stored) template = null; templateMsg = ''; renderForm(); return; }
+  if (act === 'akaiDaily') {
+    const key = btn.dataset.key, s = AKAI.standards[key], part = state.detail[key];
+    part.daily = String(s.daily);
+    const note = `日額${s.daily.toLocaleString('ja-JP')}円（${akaiSrc(s.page)}の${key === 'hospCare' ? '近親者付添人の' : ''}基準）`;
+    if (!part.reason) part.reason = note;
+    renderForm(); renderResult(); return;
+  }
+  if (act === 'akaiLossEnd') {
+    const d = state.detail;
+    const r = akaiLossEnd(d.life, state.case, { accidentDate: state.basic.accidentDate });
+    if (!r.ok) return;
+    const ps = d.ippitsu.periods;
+    let k = ps.map((p, j) => (p.income !== '' ? j : -1)).filter((j) => j >= 0).pop();
+    if (k === undefined) k = 0;
+    ps[k].endAge = String(r.endAge);
+    if (!d.ippitsu.reason.includes(r.text)) d.ippitsu.reason = [d.ippitsu.reason, r.text].filter(Boolean).join('。');
+    renderForm(); renderResult(); return;
+  }
+  if (act === 'akaiPeriods') {
+    const d = state.detail, c = computeDetail(d, state.case, { accidentDate: state.basic.accidentDate, rate: rateOf(state) ?? 0 });
+    const out = state.case.treatments.filter((t) => t.kind === '通院' && t.start && t.end);
+    const ins = state.case.treatments.filter((t) => t.kind === '入院' && t.start && t.end);
+    const span = (list) => (list.length ? (Date.parse(list.map((t) => t.end).sort().pop()) - Date.parse(list.map((t) => t.start).sort()[0])) / 86400000 + 1 : 0);
+    const inDays = c.inDaysTotal || ins.reduce((s, t) => s + (Date.parse(t.end) - Date.parse(t.start)) / 86400000 + 1, 0);
+    d.akai.inDays = inDays ? String(inDays) : '';
+    const outSpan = Math.max(0, span(out) - (ins.length && out.length ? ins.filter((t) => t.start >= out.map((x) => x.start).sort()[0]).reduce((s, t) => s + (Date.parse(t.end) - Date.parse(t.start)) / 86400000 + 1, 0) : 0));
+    d.akai.outDays = outSpan ? String(outSpan) : '';
+    d.akai.visits = c.outDaysTotal ? String(c.outDaysTotal) : '';
+    akaiOpen.add('solatium');
+    renderForm(); return;
+  }
+  if (act === 'akaiSolatium') {
+    const d = state.detail, kind = btn.dataset.kind, a = d.akai;
+    let amount = 0, text = '';
+    if (kind === '入通院慰謝料') { const r = akaiInjury(a); if (!r.ok) return; amount = r.amount; text = r.text; }
+    if (kind === '後遺障害慰謝料') { const r = akaiSequela(a.grade); if (!r) return; amount = r.amount; text = r.text; }
+    if (kind === '死亡慰謝料') {
+      const it = AKAI.standards.death.items.find((x) => x[0] === a.death); if (!it) return;
+      amount = it[1] === it[2] ? it[1] : Number(a.deathAmount); if (!amount) return;
+      text = `${it[0]}。${akaiSrc(AKAI.standards.death.page)}の基準（${it[1] === it[2] ? `${it[1].toLocaleString('ja-JP')}円` : `${it[1].toLocaleString('ja-JP')}円〜${it[2].toLocaleString('ja-JP')}円`}）`;
+    }
+    const same = (r) => (kind === '入通院慰謝料' ? ['入通院慰謝料', '傷害慰謝料', '通院慰謝料', '入院慰謝料'].includes(r.kind) : r.kind === kind);
+    let row = d.solatium.find((r) => same(r) && !r.amount) || d.solatium.find(same);
+    if (!row) { if (d.solatium.length >= MAX.solatium) return; row = { ...ROW_SHAPES.solatium, kind }; d.solatium.push(row); }
+    row.amount = String(amount);
+    row.reason = text;
+    akaiOpen.add('solatium');
+    renderForm(); renderResult(); return;
+  }
   if (act === 'wageFill') {
     const d = state.detail;
     const r = wageCensus(d.wage, state.case, { accidentDate: state.basic.accidentDate });
@@ -1209,6 +1306,9 @@ function onClick(e) {
       if (key === 'solatium') row.kind = '通院慰謝料';
       if (key === 'liability') row.basis = '民法７０９条';
       if (btn.dataset.label) row.label = btn.dataset.label;
+      // よく使う費目は、赤い本の基準の単価を下書きとして入れる
+      if (key === 'tsukisoi') row.price = String(AKAI.standards.tsukisoi.daily);
+      if (key === 'careFuture' && !list.length) row.price = String(AKAI.standards.careFuture.daily);
       if (key === 'bills' || key === 'transport') { const prev = list[list.length - 1]; if (prev) row.hospital = prev.hospital; }
       list.push(row);
     } else list.splice(i, 1);
@@ -1254,7 +1354,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const form = $('#form');
   form.addEventListener('input', onInput);
   $('#result').addEventListener('change', (e) => { if (e.target.dataset.path) onInput(e); });   // 結果の欄の中の選択（人傷会社の請求額の U8 など）
-  form.addEventListener('toggle', (e) => { const w = e.target.dataset?.wage; if (w) { if (e.target.open) wageOpen.add(w); else wageOpen.delete(w); } }, true);
+  form.addEventListener('toggle', (e) => {
+    const w = e.target.dataset?.wage; if (w) { if (e.target.open) wageOpen.add(w); else wageOpen.delete(w); }
+    const k = e.target.dataset?.akai; if (k) { if (e.target.open) akaiOpen.add(k); else akaiOpen.delete(k); }
+  }, true);
   form.addEventListener('change', (e) => { if (e.target.dataset.act) onChangeSelectAct(e); else onInput(e); });
   document.addEventListener('click', onClick);
   $('#loadfile').addEventListener('change', onLoadFile);
