@@ -36,7 +36,7 @@ export function build() {
       return { source: lt._meta.source, sourceUrl: lt._meta.source_url, tables: lt.tables.map((t) => ({ year: t.year, label: t.label, published: t.published, url: t.url, male: t.male, female: t.female })) };
     })(),
   };
-  // 赤い本（令和8年版 上巻）の基準の数値（引用。出典の頁付き）
+  // 赤い本（令和8年版 上巻）の基準額（計算に使う。版と頁を出典として明記）
   const ah = read('akai_hon.json');
   data.akaiHon = { meta: ah._meta, standards: ah.standards, tables: ah.tables };
   // 賃金センサスは数が多いので、改行を入れずに書く

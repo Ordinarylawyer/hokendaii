@@ -23,7 +23,7 @@
 | アイコン・ソーシャルプレビュー | `tools/icon/icon.svg`・`social-preview.svg` を直し、`sh tools/render-images.sh` で PNG を作り直す |
 | 判例・条文・未解決の論点・自賠責の保険金額・法定利率 | `data/*.json` を直してから `node tools/build-data.mjs` で `site/js/data.mjs` を作り直す（作り直していないとテストが失敗する） |
 | 簡易生命表（平均余命） | 新しい年の表が公表されたら（毎年7月ごろ）、`tools/stats/life_tables.py` の `YEARS` にその年（ページ・ファイル・公表日）を足し、各年の Excel を落として `python3 tools/stats/life_tables.py <フォルダ> > data/life_tables.json`、`node tools/build-data.mjs`。数値は厚生労働省「簡易生命表」による（出典を記載） |
-| 赤い本の基準 | 新しい版が出たら、`data/akai_hon.json` の版・頁・数値をその版から写し直し（引用の範囲は計算に必要な基準の数値だけ。解説の本文は入れない）、`node tools/build-data.mjs`。`tests/akai.mjs` の表の見方の例も確かめる |
+| 赤い本の基準 | 新しい版が出たら、`data/akai_hon.json` の版・頁・数値をその版から写し直し（入れるのは計算に使う基準額だけ。解説の本文は入れず、画面にも表の形では出さない。版と頁を出典として明記する）、`node tools/build-data.mjs`。`tests/akai.mjs` の表の見方の例も確かめる |
 | 賃金センサス | 新しい年の結果が e-Stat に公開されたら（毎年3月ごろ）、`tools/stats/wage_census.py` の `YEARS` にその年（一般労働者 > 産業大分類 の表番号1 の統計表ID・公開日）を足し、Excel を `<年>.xlsx` として落として `python3 tools/stats/wage_census.py <フォルダ> > data/wage_census.json`、`node tools/build-data.mjs`。数値は厚生労働省「賃金構造基本統計調査」による（出典を記載） |
 | 計算の考え方 | `docs/spec.md`（計算を変えるときは一緒に直す） |
 
