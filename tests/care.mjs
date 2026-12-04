@@ -66,7 +66,7 @@ t('通院付添費：日額 × 付添日数（空なら通院日数）', () => {
   const s = careCase();
   let c = computeDetail(s.detail, s.case, { accidentDate: s.basic.accidentDate, rate: 0.03 });
   assert.deepEqual([c.tsukisoi[0].days, c.tsukisoi[0].amount], [20, 66000]);
-  assert.match(c.tsukisoi[0].autoReason, /日額3,300円×20日/);
+  assert.match(c.tsukisoi[0].autoReason, /日額3,300円（赤い本令和8年版上巻23頁の基準）×20日/);
   s.detail.tsukisoi[0].count = '15';
   c = computeDetail(s.detail, s.case, { accidentDate: s.basic.accidentDate, rate: 0.03 });
   assert.deepEqual([c.tsukisoi[0].days, c.tsukisoi[0].amount], [15, 49500]);
@@ -135,7 +135,7 @@ t('共通書式：通院付添費はその他の療養費の欄、既払介護�
   const v = run(s);
   const w = buildWrites(s, v, { side: 'plaintiff', override: true, remarks: true, writeCase: false, today: '2025-07-01' });
   const cells = Object.fromEntries(w.cells['損害額一覧表'].map((x) => [x.cell, x.value]));
-  assert.equal(cells.E12, '通院付添費'); assert.equal(cells.F12, 66000); assert.match(cells.G12, /日額3,300円×20日/);
+  assert.equal(cells.E12, '通院付添費'); assert.equal(cells.F12, 66000); assert.match(cells.G12, /日額3,300円（赤い本令和8年版上巻23頁の基準）×20日/);
   assert.equal(cells.E13, '駐車場代');
   assert.equal(cells.E22, '介護費（既払）'); assert.equal(cells.F22, 2928000);
   assert.equal(cells.E23, '将来介護費（親族）'); assert.match(cells.G23, /ライプニッツ係数/);

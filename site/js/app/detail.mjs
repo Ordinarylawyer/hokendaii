@@ -38,6 +38,7 @@ export function emptyDetail() {
     hospCare: { daily: '', days: '', reason: '', evidence: '' },
     tsukisoi: [], medicalOther: [], carePast: [], careFuture: [], care: [], otherActive: [],
     life: { sex: '', basis: 'fixed', pick: 'published', rounding: 'floor', years: '' },
+    akai: { table: 'I', inDays: '', outDays: '', visits: '', long: false, up: '', grade: '', death: '', deathAmount: '' },
     wage: { basis: 'accident', year: '', pick: 'year', sex: 'male', edu: 'all', age: 'all', rate: '100' },
     kyugyo: { periods: [{ end: '', daily: '', mode: '休業期間', days: '', rate: '100' }, { end: '', daily: '', mode: '休業期間', days: '', rate: '' }, { end: '', daily: '', mode: '休業期間', days: '', rate: '' }], reason: '', evidence: '' },
     ippitsu: { periods: [{ income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }], reason: '', evidence: '' },
@@ -114,6 +115,72 @@ export function lifeExpectancy(life, kase, base) {
   };
 }
 
+// ---------- 赤い本（民事交通事故訴訟 損害賠償額算定基準 令和8年版 上巻）の基準 ----------
+export const AKAI = DATA.akaiHon;
+export const akaiSrc = (page) => `赤い本令和8年版上巻${page}頁`;
+// 別表I・II の値（万円）。i：入院の月数、j：通院の月数（いずれも整数）。
+//   表に記載のない範囲（15月を超える月・入院と通院の合計が20月を超える欄）は、表の見方4により、
+//   1月につき「15月の基準額 − 14月の基準額」（入院は入院のみの欄、通院は通院のみの欄の差）を加える。
+//   入院・通院とも15月以内で記載のない欄（入院と通院の合計が20月を超える欄）は、入院が1月少ない欄に入院の差を加えた額と、
+//   通院が1月少ない欄に通院の差を加えた額の、大きい方とする（このアプリの扱い。記載のある欄から順に求める）。
+export function akaiCell(tableId, i, j) {
+  const t = AKAI.tables[tableId];
+  const A = t.inpatientOnly, R = t.byOutpatient;
+  const dA = A[14] - A[13], dB = R[14][0] - R[13][0];
+  if (i <= 0 && j <= 0) return 0;
+  if (j <= 0) return i <= 15 ? A[i - 1] : A[14] + (i - 15) * dA;
+  if (j > 15) return akaiCell(tableId, i, 15) + (j - 15) * dB;
+  if (i > 15) return akaiCell(tableId, 15, j) + (i - 15) * dA;
+  const row = R[j - 1];
+  const maxI = row.length - 1;
+  if (i <= maxI) return row[i];
+  return Math.max(akaiCell(tableId, i - 1, j) + dA, akaiCell(tableId, i, j - 1) + dB);
+}
+// 入通院慰謝料：入院日数・通院期間（日）を30日＝1月として月数にし、月に満たない日数は前後の月の額の差を日割りする（両方向の比例配分）。
+//   通院が長期にわたるときは、実通院日数の3.5倍（別表II は3倍）を通院期間の目安にできる（短い方を使う）。増額（%）を掛ける。
+export function akaiInjury(a) {
+  const tableId = a.table === 'II' ? 'II' : 'I';
+  const inDays = n(a.inDays), outRaw = n(a.outDays);
+  const factor = AKAI.standards.injury.longVisitFactor[tableId];
+  const capped = a.long && a.visits !== '' ? Math.min(outRaw, Math.round(n(a.visits) * factor)) : outRaw;
+  if (!inDays && !capped) return { ok: false, msg: '入院日数か通院期間（日）を入れてください。' };
+  const x = inDays / 30, y = capped / 30;
+  const i0 = Math.floor(x), j0 = Math.floor(y), fx = x - i0, fy = y - j0;
+  const v = (i, j) => akaiCell(tableId, i, j);
+  const man = v(i0, j0) * (1 - fx) * (1 - fy) + v(i0 + 1, j0) * fx * (1 - fy) + v(i0, j0 + 1) * (1 - fx) * fy + v(i0 + 1, j0 + 1) * fx * fy;
+  const base = Math.floor(man * 10000);
+  const up = a.up === '' || a.up === undefined ? 0 : n(a.up);
+  const amount = Math.floor(base * (100 + up) / 100);
+  const md = (d) => (d < 30 ? `${d}日` : `${Math.floor(d / 30)}月${d % 30 ? `${d % 30}日` : ''}`);
+  const out = a.long && capped < outRaw ? `通院${md(capped)}（実通院${n(a.visits)}日×${factor}）` : `通院${md(capped)}`;
+  const text = `${akaiSrc(AKAI.tables[tableId].page)}の別表${tableId}${inDays ? `、入院${md(inDays)}` : ''}${capped ? `、${out}` : ''}（月に満たない日数は日割り）で${yenStr(base)}${up ? `、${up}%増額して${yenStr(amount)}` : ''}`;
+  return { ok: true, tableId, inDays, outDays: capped, base, amount, text };
+}
+export function akaiSequela(grade) {
+  const g = Number(grade);
+  if (!(g >= 1 && g <= 14)) return null;
+  const s = AKAI.standards.sequela;
+  return { amount: s.byGrade[g - 1], text: `${g}級。${akaiSrc(s.page)}の基準 ${yenStr(s.byGrade[g - 1])}` };
+}
+// 逸失利益の終期の目安（111頁）：原則67歳。症状固定時の年齢が67歳を超えるとき、
+//   または症状固定時から67歳までの年数が平均余命（簡易生命表）の2分の1より短いときは、平均余命の2分の1
+export function akaiLossEnd(life, kase, base) {
+  const s = AKAI.standards.lossEnd;
+  const fixedAge = ageAt(kase.birth, kase.fixedDate);
+  if (fixedAge === null) return { ok: false, msg: '生年月日と症状固定日を入れてください。' };
+  const l = lifeExpectancy({ ...life, basis: life?.basis === 'manual' ? 'manual' : 'fixed' }, kase, base);
+  if (!l.ok) {
+    if (fixedAge >= s.age) return { ok: false, msg: `症状固定時${fixedAge}歳で67歳以上なので、平均余命の2分の1を使います。${l.msg}` };
+    return { ok: true, endAge: s.age, text: `終期${s.age}歳（${akaiSrc(s.page)}。67歳までの年数と平均余命の2分の1を比べるには、将来介護費の欄の平均余命の設定（性別など）を入れてください）` };
+  }
+  const half = l.manual ? l.years / 2 : l.ex / 2;
+  const years = Math.max(1, life?.rounding === 'round' ? Math.round(half) : Math.floor(half));
+  const halfText = `平均余命${l.manual ? `${l.years}年` : `${l.ex.toFixed(2)}年（${l.table.label}）`}の2分の1（${years}年）`;
+  if (fixedAge < s.age && s.age - fixedAge >= years) return { ok: true, endAge: s.age, text: `症状固定時${fixedAge}歳。67歳までの${s.age - fixedAge}年が${halfText}以上なので、終期${s.age}歳（${akaiSrc(s.page)}）` };
+  const why = fixedAge >= s.age ? `67歳以上なので、${halfText}をとり` : `67歳までの${s.age - fixedAge}年が${halfText}より短いので、平均余命の2分の1をとり`;
+  return { ok: true, endAge: fixedAge + years, text: `症状固定時${fixedAge}歳。${why}、終期${fixedAge + years}歳（${akaiSrc(s.page)}）` };
+}
+
 // 賃金センサス（賃金構造基本統計調査。一般労働者・産業計・企業規模計（10人以上）・民営事業所。表番号1）
 export const WAGE_BASES = { accident: '事故時', fixed: '症状固定時', year: '年を指定' };
 export const WAGE_PICKS = { year: 'その年の表', published: 'その日に公開済みの最新の表' };
@@ -177,7 +244,8 @@ function tsukisoiRows(detail, outDaysTotal) {
   return detail.tsukisoi.map((x) => {
     const days = x.count !== '' && x.count !== undefined ? n(x.count) : outDaysTotal;
     const amount = Math.floor(n(x.price) * days);
-    const auto = `日額${yenStr(n(x.price))}×${days}日${x.count !== '' && outDaysTotal ? `（通院${outDaysTotal}日のうち付添い${days}日）` : '（通院日数）'}`;
+    const std = AKAI.standards.tsukisoi;
+    const auto = `日額${yenStr(n(x.price))}${n(x.price) === std.daily ? `（${akaiSrc(std.page)}の基準）` : ''}×${days}日${x.count !== '' && outDaysTotal ? `（通院${outDaysTotal}日のうち付添い${days}日）` : '（通院日数）'}`;
     return { ...x, label: x.label || '通院付添費', days, amount, autoReason: auto };
   });
 }
@@ -210,7 +278,8 @@ export function careFutureRows(detail, kase, base, life) {
     const amount = Math.floor(annual * coef);
     const benefitPV = Math.min(amount, Math.floor(n(x.benefit) * 12 * coef));
     const why = !ok ? (fixedAge === null ? '生年月日と症状固定日を入れてください。' : endAge === null ? (toLife ? life.msg || '平均余命が出せません。' : '終期の年齢を入れてください。') : '終期が始期より後になるようにしてください。') : '';
-    const auto = ok ? `${unit}${yenStr(n(x.price))}${mult > 1 ? `×${mult}` : ''}×${coef.toFixed(4)}（${s}歳から${endAge}歳まで${endAge - s}年のライプニッツ係数${toLife && life.ok ? '。' + life.text : ''}）${x.selfPay ? '。介護保険の自己負担分' : ''}` : '';
+    const stdC = AKAI.standards.careFuture;
+    const auto = ok ? `${unit}${yenStr(n(x.price))}${unit === '日額' && n(x.price) === stdC.daily ? `（${akaiSrc(stdC.page)}の近親者付添人の基準）` : ''}${mult > 1 ? `×${mult}` : ''}×${coef.toFixed(4)}（${s}歳から${endAge}歳まで${endAge - s}年のライプニッツ係数${toLife && life.ok ? '。' + life.text : ''}）${x.selfPay ? '。介護保険の自己負担分' : ''}` : '';
     if (endAge !== null) startAge = endAge;
     return { ...x, unit, label: x.label || '将来介護費', startAge: s, endAge, years: ok ? endAge - s : 0, coef, annual, amount, benefitPV: ok ? benefitPV : 0, autoReason: auto, error: why };
   });

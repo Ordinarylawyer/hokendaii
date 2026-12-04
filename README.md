@@ -64,8 +64,8 @@
 |---|---|
 | `site/` | アプリ（GitHub Pages で公開）。`js/engine/engine.mjs` が計算エンジン、`js/app/` が画面・図・設例、`js/data.mjs` は `data/` から作るデータ |
 | `docs/spec.md` | 論点・計算仕様書 |
-| `data/` | 判例・条文・未解決の論点・給付のルール・自賠責の保険金額・法定利率・テストケース、簡易生命表の平均余命（`life_tables.json`。出典：厚生労働省「簡易生命表」（平成20年〜令和7年）。政府統計の総合窓口(e-Stat)・厚生労働省の利用規約に従い出典を記載）、賃金センサス（`wage_census.json`。出典：厚生労働省「賃金構造基本統計調査」（平成21年〜令和7年）表番号1（e-Stat）） |
-| `tests/` | 判例の数字の再現（`engine.mjs`）、設例（`examples.mjs`）、共通書式に沿った入力と書き出し（`kyotsu.mjs`。通院付添費・介護費・平均余命・U12 は `care.mjs`、賃金センサスは `wage.mjs`。`tests/local/kyotsu.xlsx` に共通書式を置くと実物への書き込みも確かめる。共通書式はリポジトリに入れない）、入力を外に出さない約束の検査（`privacy.mjs`）。`node tests/run.mjs` で全部 |
+| `data/` | 判例・条文・未解決の論点・給付のルール・自賠責の保険金額・法定利率・テストケース、赤い本の基準の数値（`akai_hon.json`。公益財団法人日弁連交通事故相談センター東京支部編『民事交通事故訴訟 損害賠償額算定基準』令和8年版上巻の基準額を計算に使い、版と頁を出典として明記。入院付添費14頁・通院付添費23頁・将来介護費29頁・入院雑費44頁・葬儀費70頁・労働能力喪失期間の終期111頁・死亡慰謝料209頁・入通院慰謝料218〜220頁（別表I・II）・後遺障害慰謝料223頁）、簡易生命表の平均余命（`life_tables.json`。出典：厚生労働省「簡易生命表」（平成20年〜令和7年）。政府統計の総合窓口(e-Stat)・厚生労働省の利用規約に従い出典を記載）、賃金センサス（`wage_census.json`。出典：厚生労働省「賃金構造基本統計調査」（平成21年〜令和7年）表番号1（e-Stat）） |
+| `tests/` | 判例の数字の再現（`engine.mjs`）、設例（`examples.mjs`）、共通書式に沿った入力と書き出し（`kyotsu.mjs`。通院付添費・介護費・平均余命・U12 は `care.mjs`、賃金センサスは `wage.mjs`、赤い本の基準は `akai.mjs`。`tests/local/kyotsu.xlsx` に共通書式を置くと実物への書き込みも確かめる。共通書式はリポジトリに入れない）、入力を外に出さない約束の検査（`privacy.mjs`）。`node tests/run.mjs` で全部 |
 | `site/vendor/` | 共通書式（.xlsx）の読み書きに使う [JSZip](https://github.com/Stuk/jszip) 3.10.1（MIT License。`jszip.LICENSE.md`）。CSP の範囲内で、このサイトのファイルとして読み込みます |
 | `tools/` | `build-data.mjs`（`data/` から `site/js/data.mjs` を作る）、`stats/life_tables.py`（簡易生命表の Excel から `data/life_tables.json` を作る）、`stats/wage_census.py`（賃金構造基本統計調査の Excel から `data/wage_census.json` を作る）、`icon/`（アイコンとソーシャルプレビューの原本の SVG）、`render-images.sh`（それらから PNG を作り直す） |
 
