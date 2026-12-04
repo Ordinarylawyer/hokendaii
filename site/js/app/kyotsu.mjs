@@ -1,7 +1,7 @@
 // 共通書式（交通損害賠償事件の共通書式。裁判所公表、令和8年5月14日版）への書き出し。
 // 入力から「どのシートのどのセルに何を書くか」を作る。共通書式そのものは同梱しない（利用者が読み込ませる）。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
-import { computeDetail, mergeDamages, MAX } from './detail.mjs';
+import { computeDetail, mergeDamages, MAX, gradeText, adoptedGrade } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
 
 export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表' };
@@ -83,11 +83,16 @@ export function buildWrites(state, view, opts) {
     if (isDate(k.fixedDate)) C('E69', dv(k.fixedDate));
     k.sequelae.slice(0, MAX.sequelae).forEach((q, i) => {
       const r = 72 + i;
+      const jt = gradeText(q.jibaiCode, q.jibaiNo), ct = q.same ? jt : gradeText(q.claimCode, q.claimNo);
       if (q.part) C(`E${r}`, q.part);
-      if (q.jibai) C(`I${r}`, q.jibai);
-      if (q.same ? q.jibai : q.claim) C(`K${r}`, q.same ? q.jibai : q.claim);
+      if (jt) C(`I${r}`, jt);
+      if (ct) C(`K${r}`, ct);
     });
+    // 後遺障害についての原告側の主張：入れていなければ、後遺障害が二以上あるときの採用する等級（併合等級）を書く
+    const ag = adoptedGrade(k);
+    const graded = k.sequelae.filter((q) => { const c = q.same ? q.jibaiCode : q.claimCode; return c && c !== 'none'; }).length;
     if (k.sequelaeClaim) C('F78', k.sequelaeClaim);
+    else if (graded >= 2 && ag.code) C('F78', `併合${gradeText(ag.code, '')}`);
     if (k.other) C('E79', k.other);
   }
 

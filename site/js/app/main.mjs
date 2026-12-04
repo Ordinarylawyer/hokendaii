@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
-import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
+import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -196,10 +196,14 @@ function secCase() {
   <section class="card">
     <h2>後遺障害</h2>
     ${rowsTable('case.sequelae', [
-      { key: 'part', label: '部位・内容' }, { key: 'jibai', label: '自賠責の等級', w: 7, ph: '14級9号' },
+      { key: 'part', label: '部位・内容' },
+      { key: 'jibaiCode', label: '自賠責の等級', type: 'select', options: GRADE_CODES, rerender: true },
+      { key: 'jibaiNo', label: '号', type: 'num', w: 3, off: (r) => !/^I/.test(r.jibaiCode || ''), offPh: '' },
       { key: 'same', label: '自賠責認定と同じ', type: 'check', text: '同じ', rerender: true },
-      { key: 'claim', label: '主張する等級', w: 7, off: (r) => r.same, offPh: '自賠責認定と同じ' },
+      { key: 'claimCode', label: '主張する等級', type: 'select', options: GRADE_CODES, rerender: true, off: (r) => r.same },
+      { key: 'claimNo', label: '号', type: 'num', w: 3, off: (r) => r.same || !/^I/.test(r.claimCode || ''), offPh: '' },
     ], { max: MAX.sequelae, add: '後遺障害を足す' })}
+    ${gradePanel()}
     <label>後遺障害についての原告側の主張<input data-path="case.sequelaeClaim" value="${esc(k.sequelaeClaim)}"></label>
     <label>その他<textarea data-path="case.other" rows="2">${esc(k.other)}</textarea></label>
     <p class="hint">共通書式の「事案の概要」の項目です。書き出すときに使います（計算には、生年月日と症状固定日だけを使います）。</p>
@@ -344,6 +348,28 @@ function funeralNote(d) {
   const over = d.otherActive.filter((r) => /葬儀|葬祭/.test(r.label || '') && Number(String(r.amount).replace(/[,，]/g, '')) > cap);
   return over.length ? `<p class="msg warn">葬儀費が${yen(cap)}を超えています。赤い本の基準は${yen(cap)}（これを下回る場合は実費）です（${esc(akaiSrc(AKAI.standards.funeral.page))}）。</p>` : '';
 }
+// 併合等級（自動）と採用する等級
+function gradePanel() {
+  const k = state.case;
+  const ag = adoptedGrade(k);
+  const graded = k.sequelae.filter((q) => { const c = sequelaCode(q); return c && c !== 'none'; }).length;
+  if (!graded) return '';
+  return `<div class="grid2"><p class="msg info">${graded >= 2 ? '併合等級（自動）' : '等級'}：${esc(ag.auto ? ag.auto.text : '')}</p>
+    <label>採用する等級${sel('case.sequelaeGrade', [['', `自動（${ag.auto ? gradeLabel(ag.auto.code) : '—'}）`], ...GRADE_CODES.filter(([c]) => c && c !== 'none')], '採用する等級', ' data-rerender="1"')}</label></div>
+    <p class="hint">主張する等級（「自賠責認定と同じ」なら自賠責の等級）から、自動車損害賠償保障法施行令2条1項3号ロ〜ホの併合の規定で併合等級を出します（5級以上が二以上なら重い方の3級上位、8級以上が二以上なら2級上位、13級以上が二以上なら1級上位、それ以外は重い方の等級）。序列の調整や組合せ等級など、異なる見解を採るときは「採用する等級」を選んでください。採用する等級は、逸失利益の労働能力喪失率と後遺障害慰謝料の等級の初期値になり、後遺障害が二以上あるときは共通書式の「原告側主張」（後遺障害についての原告側の主張が空のとき）に「併合○級」と書きます。</p>`;
+}
+
+// 後遺障害等級から労働能力喪失率（労働能力喪失率表）を入れる
+let lossGrade = '';
+function lossRatePanel() {
+  const guess = gradeFromSequelae(state.case);
+  const g = lossGrade || (guess ? String(guess) : '');
+  const rate = lossRateOf(g);
+  const ps = state.detail.ippitsu.periods;
+  return `<div class="presets"><label class="inline">等級から喪失率を入れる<select data-act="lossGrade" aria-label="後遺障害等級">${['', ...LOSS_RATES.byGrade.map((_, i) => String(i + 1))].map((k) => `<option value="${k}"${k === g ? ' selected' : ''}>${k ? `${k}級（${LOSS_RATES.byGrade[Number(k) - 1]}%）` : '等級を選ぶ'}</option>`).join('')}</select></label>
+    ${ps.map((_, i) => `<button type="button" class="btn small light2" data-act="lossRateFill" data-i="${i}" data-grade="${esc(g)}"${rate === null ? ' disabled' : ''}>期間${i + 1}に入れる</button>`).join('')}
+    <span class="sm">${esc(LOSS_RATES.source)}の労働能力喪失率表の値です${!lossGrade && guess ? `（後遺障害の欄の採用する等級から${guess}級を選んでいます）` : ''}。</span></div>`;
+}
 function lossEndPanel(cd) {
   const r = akaiLossEnd(state.detail.life, state.case, { accidentDate: state.basic.accidentDate });
   return `<p class="presets"><button type="button" class="btn small light2" data-act="akaiLossEnd"${r.ok ? '' : ' disabled'}>終期の目安を入れる（赤い本 111頁）</button><span class="sm">${esc(r.ok ? r.text : r.msg)}${r.ok ? '。基礎収入を入れた最後の期間の終期に入れます。' : ''}</span></p>`;
@@ -352,6 +378,8 @@ function solatiumPanel(cd) {
   const a = state.detail.akai;
   const inj = akaiInjury(a);
   const st = AKAI.standards;
+  const gradeGuess = gradeFromSequelae(state.case);
+  if (!a.grade && gradeGuess) a.grade = String(gradeGuess);
   const seq = akaiSequela(a.grade);
   const death = st.death.items;
   const di = death.findIndex((x) => x[0] === a.death);
@@ -456,6 +484,7 @@ function secDetailDamages() {
       <td class="n w4">${numIn(`detail.ippitsu.periods.${i}.livingRate`, '生活費控除率')}</td><td class="n">${calc(`ip.${i}.start`)}</td><td class="n w4">${numIn(`detail.ippitsu.periods.${i}.endAge`, '終期年齢')}</td>
       <td class="n">${calc(`ip.${i}.coef`)}</td><td class="n">${calc(`ip.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${lossRatePanel()}
     ${lossEndPanel(cd)}
     ${wagePanel('ippitsu')}
     ${oppLines([38])}
@@ -1242,6 +1271,15 @@ function onClick(e) {
     if (!part.reason) part.reason = note;
     renderForm(); renderResult(); return;
   }
+  if (act === 'lossRateFill') {
+    const g = btn.dataset.grade, rate = lossRateOf(g);
+    if (rate === null) return;
+    const ip = state.detail.ippitsu;
+    ip.periods[i].lossRate = String(rate);
+    const note = `期間${i + 1}：${g}級の労働能力喪失率${rate}%（${LOSS_RATES.source}）`;
+    if (!ip.reason.includes(note)) ip.reason = [ip.reason, note].filter(Boolean).join('。');
+    renderForm(); renderResult(); return;
+  }
   if (act === 'akaiLossEnd') {
     const d = state.detail;
     const r = akaiLossEnd(d.life, state.case, { accidentDate: state.basic.accidentDate });
@@ -1335,6 +1373,7 @@ function onChangeSelectAct(e) {
     if (ex.note) state.meta.memo = ex.note;
     renderForm(); renderResult();
   }
+  if (el.dataset.act === 'lossGrade') { lossGrade = el.value; renderForm(); }
 }
 
 function onLoadFile(e) {
