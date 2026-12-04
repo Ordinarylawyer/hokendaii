@@ -53,9 +53,16 @@ t('後遺障害慰謝料・死亡慰謝料・そのほかの基準', () => {
   assert.equal(DATA.akaiHon.meta.edition, '令和8年版（2026）上巻');
 });
 
-t('逸失利益の終期の目安：原則67歳。症状固定時に67歳を超えるときは平均余命の2分の1', () => {
+t('逸失利益の終期の目安：原則67歳。67歳を超えるとき・67歳までの年数が平均余命の2分の1より短いときは平均余命の2分の1', () => {
   const k = { ...emptyCase(), birth: '1980-01-01', fixedDate: '2024-03-31' };
-  assert.equal(akaiLossEnd({}, k, {}).endAge, 67);
+  assert.equal(akaiLossEnd({}, k, {}).endAge, 67);                         // 平均余命の設定がなければ67歳（比べるには設定が要る旨を書く）
+  assert.equal(akaiLossEnd({ sex: '男' }, k, {}).endAge, 67);              // 44歳：67歳までの23年 ≥ 平均余命の2分の1
+  // 60歳：67歳までの7年が平均余命（令和4年表・男60歳）の2分の1より短いので、平均余命の2分の1
+  const k60 = { ...emptyCase(), birth: '1964-01-01', fixedDate: '2024-03-31' };
+  const ex60 = DATA.lifeTables.tables.find((x) => x.year === 2022).male[60];
+  const r60 = akaiLossEnd({ sex: '男', rounding: 'floor' }, k60, {});
+  assert.equal(r60.endAge, 60 + Math.floor(ex60 / 2));
+  assert.match(r60.text, /67歳までの7年が平均余命.*より短い/);
   const old = { ...emptyCase(), birth: '1950-01-01', fixedDate: '2024-03-31' };   // 症状固定時74歳。令和4年簡易生命表（男74歳）12.72年の2分の1
   const r = akaiLossEnd({ sex: '男', rounding: 'floor' }, old, {});
   const ex = DATA.lifeTables.tables.find((x) => x.year === 2022).male[74];

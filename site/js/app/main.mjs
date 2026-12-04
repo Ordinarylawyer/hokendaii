@@ -346,7 +346,7 @@ function funeralNote(d) {
 }
 function lossEndPanel(cd) {
   const r = akaiLossEnd(state.detail.life, state.case, { accidentDate: state.basic.accidentDate });
-  return `<p class="presets"><button type="button" class="btn small light2" data-act="akaiLossEnd"${r.ok ? '' : ' disabled'}>終期の目安を入れる（赤い本）</button><span class="sm">${esc(r.ok ? r.text : r.msg)}${r.ok ? '。基礎収入を入れた最後の期間の終期に入れます。' : ''}</span></p>`;
+  return `<p class="presets"><button type="button" class="btn small light2" data-act="akaiLossEnd"${r.ok ? '' : ' disabled'}>終期の目安を入れる（赤い本 111頁）</button><span class="sm">${esc(r.ok ? r.text : r.msg)}${r.ok ? '。基礎収入を入れた最後の期間の終期に入れます。' : ''}</span></p>`;
 }
 function solatiumPanel(cd) {
   const a = state.detail.akai;

@@ -162,17 +162,23 @@ export function akaiSequela(grade) {
   const s = AKAI.standards.sequela;
   return { amount: s.byGrade[g - 1], text: `${g}級。${akaiSrc(s.page)}の基準 ${yenStr(s.byGrade[g - 1])}` };
 }
-// 逸失利益の終期の目安：原則67歳。症状固定時の年齢が67歳を超えるときは、平均余命（簡易生命表）の2分の1
+// 逸失利益の終期の目安（111頁）：原則67歳。症状固定時の年齢が67歳を超えるとき、
+//   または症状固定時から67歳までの年数が平均余命（簡易生命表）の2分の1より短いときは、平均余命の2分の1
 export function akaiLossEnd(life, kase, base) {
   const s = AKAI.standards.lossEnd;
   const fixedAge = ageAt(kase.birth, kase.fixedDate);
   if (fixedAge === null) return { ok: false, msg: '生年月日と症状固定日を入れてください。' };
-  if (fixedAge <= s.age) return { ok: true, endAge: s.age, text: `終期${s.age}歳（${akaiSrc(s.page)}）` };
   const l = lifeExpectancy({ ...life, basis: life?.basis === 'manual' ? 'manual' : 'fixed' }, kase, base);
-  if (!l.ok) return { ok: false, msg: `症状固定時${fixedAge}歳で67歳を超えるので、平均余命の2分の1を使います。${l.msg}` };
+  if (!l.ok) {
+    if (fixedAge >= s.age) return { ok: false, msg: `症状固定時${fixedAge}歳で67歳以上なので、平均余命の2分の1を使います。${l.msg}` };
+    return { ok: true, endAge: s.age, text: `終期${s.age}歳（${akaiSrc(s.page)}。67歳までの年数と平均余命の2分の1を比べるには、将来介護費の欄の平均余命の設定（性別など）を入れてください）` };
+  }
   const half = l.manual ? l.years / 2 : l.ex / 2;
   const years = Math.max(1, life?.rounding === 'round' ? Math.round(half) : Math.floor(half));
-  return { ok: true, endAge: fixedAge + years, text: `症状固定時${fixedAge}歳。平均余命${l.manual ? `${l.years}年` : `${l.ex.toFixed(2)}年（${l.table.label}）`}の2分の1で${years}年、終期${fixedAge + years}歳（${akaiSrc(s.page)}）` };
+  const halfText = `平均余命${l.manual ? `${l.years}年` : `${l.ex.toFixed(2)}年（${l.table.label}）`}の2分の1（${years}年）`;
+  if (fixedAge < s.age && s.age - fixedAge >= years) return { ok: true, endAge: s.age, text: `症状固定時${fixedAge}歳。67歳までの${s.age - fixedAge}年が${halfText}以上なので、終期${s.age}歳（${akaiSrc(s.page)}）` };
+  const why = fixedAge >= s.age ? `67歳以上なので、${halfText}をとり` : `67歳までの${s.age - fixedAge}年が${halfText}より短いので、平均余命の2分の1をとり`;
+  return { ok: true, endAge: fixedAge + years, text: `症状固定時${fixedAge}歳。${why}、終期${fixedAge + years}歳（${akaiSrc(s.page)}）` };
 }
 
 // 賃金センサス（賃金構造基本統計調査。一般労働者・産業計・企業規模計（10人以上）・民営事業所。表番号1）
