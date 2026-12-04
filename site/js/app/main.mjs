@@ -131,7 +131,7 @@ function secBasic() {
   return `<section class="card">
     <h2>基本</h2>
     <div class="grid2">
-      <label>事故日<input type="date" data-path="basic.accidentDate" value="${esc(b.accidentDate)}" required></label>
+      <label>事故日時<span class="inl dt"><input type="date" data-path="basic.accidentDate" value="${esc(b.accidentDate)}" required aria-label="事故日"><input type="time" data-path="case.time" value="${esc(state.case.time)}" aria-label="事故の時刻（空欄可）"></span></label>
       <label>計算の基準日（遅延損害金をここまで計算。空欄可）<input type="date" data-path="basic.endDate" value="${esc(b.endDate)}"></label>
       <label>遅延損害金の利率（%）<input data-path="basic.ratePercent" inputmode="decimal" value="${esc(b.ratePercent)}" placeholder="${auto === null ? '入れてください' : `空欄なら事故日の法定利率 ${pct(auto)}`}" id="rate-input"></label>
       <label>被害者の過失割合（%）<input data-path="basic.negligencePercent" inputmode="decimal" value="${esc(b.negligencePercent)}" placeholder="0"></label>
@@ -156,7 +156,7 @@ function secCase() {
   <section class="card">
     <h2>事故の発生</h2>
     <div class="grid2">
-      <label>日時（事故日は「計算」の画面）<input type="time" data-path="case.time" value="${esc(k.time)}"></label>
+      <label>日時<span class="inl dt"><input type="date" data-path="basic.accidentDate" value="${esc(state.basic.accidentDate)}" aria-label="事故日"><input type="time" data-path="case.time" value="${esc(k.time)}" aria-label="事故の時刻"></span></label>
       <label>証拠<input data-path="case.evidence" value="${esc(k.evidence)}" placeholder="甲1"></label>
     </div>
     <label>場所<input data-path="case.place" value="${esc(k.place)}"></label>
