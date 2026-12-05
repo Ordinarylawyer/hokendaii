@@ -41,6 +41,18 @@
   <div id="form" class="form-col"><noscript>JavaScript を有効にしてください。</noscript></div>
   <div class="result-col"><section class="card result"><h2>結果</h2><div id="result"></div></section></div>
 </main>
+<section class="site-about" aria-labelledby="site-about-h">
+  <h2 id="site-about-h">このアプリについて</h2>
+  <p>交通事故の人身損害について、費目ごとの損害額・過失割合・素因減額・既払金（保険給付）を入れると、最高裁判例に沿って次のものを計算し、図で示す Web アプリです。</p>
+  <ul>
+    <li>被害者が加害者に請求できる残額（元本・弁護士費用・遅延損害金）</li>
+    <li>労災（国）・年金（国）・健康保険者・市町村（介護保険）・人身傷害保険会社が代位して取得する額（求償の額）</li>
+    <li>自賠責の保険金額の枠の中での配分（被害者優先）</li>
+  </ul>
+  <p>未解決の論点は案を切り替えて、案ごとの結果を比べられます。裁判所ウェブサイトの「民事訴訟（交通事件）で使う書式」（共通書式）への書き出しにも対応しています。</p>
+  <p>計算の考え方と使い方は <a href="https://github.com/Ordinarylawyer/hokendaii" target="_blank" rel="noopener noreferrer">GitHub のリポジトリ</a>にあります。入力した情報はブラウザの外に送りません。</p>
+  <p class="site-about-more">ほかのアプリ：<a href="https://ordinarylawyer.github.io/" target="_blank" rel="noopener noreferrer">民事実務の Web アプリ（一覧）</a></p>
+</section>
 <p class="license">© 2026 Ordinarylawyer ／ プログラム: MIT License ／ <a href="https://github.com/Ordinarylawyer/hokendaii" target="_blank" rel="noopener noreferrer">GitHub（ソース・誤りの報告・改善の提案）</a> ／ 未解決の論点を含みます。計算の結果は、利用者の責任で確かめてから使ってください。</p>
 <!-- Excel（共通書式）の読み書きに使う JSZip 3.10.1（MIT License。vendor/jszip.LICENSE.md） -->
 <script src="vendor/jszip.min.js"></script>
