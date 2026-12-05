@@ -187,3 +187,11 @@ details.wage > summary { cursor: pointer; font-weight: 600; color: var(--navy); 
 .inl.dt { flex-wrap: wrap; }
 .inl.dt input[type="date"] { flex: 1 1 10.5em; width: auto; min-width: 10.5em; }
 .inl.dt input[type="time"] { flex: 1 0 6.5em; width: auto; min-width: 6.5em; }
+
+/* このアプリについて（ページ下部の静的な説明と、一覧サイトへのリンク） */
+.site-about { max-width: 60rem; margin: 32px auto 24px; padding: 16px 20px 4px; border-top: 1px solid rgba(127, 127, 127, 0.35); font-size: 13.5px; line-height: 1.8; }
+.site-about h2 { font-size: 15px; margin: 0 0 6px; }
+.site-about p, .site-about ul { margin: 6px 0; }
+.site-about ul { padding-left: 1.4em; }
+.site-about .site-about-more { margin-top: 10px; font-weight: bold; }
+@media print { .site-about { display: none !important; } }
