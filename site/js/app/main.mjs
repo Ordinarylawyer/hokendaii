@@ -1095,12 +1095,15 @@ function syncIssueDetails() {
   }
 }
 
+// 図を並べる（その事例で描けない図は除き、番号を詰める）
+const figures = (list) => `<div class="charts">${list.filter(([, svg]) => svg).map(([cap, svg], i) => `<figure><figcaption>${i + 1} ${esc(cap)}</figcaption>${svg}</figure>`).join('')}</div>`;
+
 // 結果の欄の物損（入力があるとき）
 function propertyResult() {
   if (!hasProperty(state.property)) return '';
   const pc = propertyOf(state);
   const row = (label, n, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th>${esc(label)}</th><td class="num">${n}</td></tr>`;
-  return `<h3>物損</h3><table class="list"><tbody>
+  return `<h2 class="part">物損</h2><table class="list"><tbody>
     ${row('損害額', yen(pc.subtotal))}
     ${row(`過失相殺後（過失 ${pc.ratePercent}%）`, yen(pc.afterNeg))}
     ${pc.insurance.paid ? row(`車両保険金 ${yen(pc.insurance.paid)} のうち保険会社が代位する額（U13 案${state.options.U13 || 'A'}）`, `−${yen(pc.insurance.subrogation)}`) : ''}
@@ -1109,10 +1112,11 @@ function propertyResult() {
     ${pc.attorney ? row('弁護士費用', yen(pc.attorney)) : ''}
     ${row('物損の請求額', yen(pc.total), 'total')}
   </tbody></table>
-  <div class="charts">
-    <figure><figcaption>物損 1 損害額から請求額まで</figcaption>${propertyWaterfall(pc)}</figure>
-    ${(() => { const c = propertyInsuranceChart(pc); return c ? `<figure><figcaption>物損 2 車両保険金の充当と代位（裁判基準差額説。対応する損害：${esc(pc.insurance.labels.join('・'))}）</figcaption>${c}</figure>` : ''; })()}
-  </div>
+  <h3>図</h3>
+  ${figures([
+    ['損害額から請求額まで', propertyWaterfall(pc)],
+    [`車両保険金の充当と代位（裁判基準差額説。対応する損害：${pc.insurance.labels.join('・')}）`, propertyInsuranceChart(pc)],
+  ])}
   <p class="hint">物損は人身損害と別に計算しています（遅延損害金は計算していません）。入力と内訳は「共通書式に沿った入力・書き出し」の画面の「物損」にあります。${pc.insurance.paid ? `${esc(insuranceText(pc))}。` : ''}</p>`;
 }
 
@@ -1134,8 +1138,28 @@ function renderResult() {
 
   const typesUsed = [...new Set(input.payments.map((p) => p.type))];
   const caseIds = [...new Set(typesUsed.flatMap((t) => BENEFITS[t]?.cases || []))].sort();
+  // 物損で車両保険金があるときは、代位の範囲（差額説・対応する損害）の裁判例も挙げる
+  if (hasProperty(state.property) && num(state.property.insurance.paid) > 0) for (const id of ['H24-02-20', 'TC-H29-10-19', 'TK-H30-04-25']) if (DATA.cases[id] && !caseIds.includes(id)) caseIds.push(id);
 
+  const hasProp = hasProperty(state.property);
+  const personAny = r.damageTotal > 0 || input.payments.length > 0;
+  const issuesAndRefs = `<h3>論点の一覧（この事例に関係するもの）</h3>
+  ${issueList(v)}
+
+  <h3>根拠</h3>
+  <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}${DATA.cases[id].url ? `（${esc([DATA.cases[id].caseNo, DATA.cases[id].reporter].filter(Boolean).join('・'))}）` : ''}：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
+  <details><summary>条文</summary><ul class="refs">${DATA.statutes.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
+
+  <p class="report noprint"><a class="btn" href="${esc(reportUrl(v))}" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>
+  <a class="btn light2" href="${REPO}/issues/new?template=proposal.yml" target="_blank" rel="noopener noreferrer">改善を提案</a></p>`;
+  // 物損だけの事例（人身損害も既払金もない）は、物損の結果だけを出す
+  if (hasProp && !personAny) {
+    el.innerHTML = `${warn}${propertyResult()}${issuesAndRefs}`;
+    wrapTables(el);
+    return;
+  }
   el.innerHTML = `${warn}
+  ${hasProp ? '<h2 class="part">人損</h2>' : ''}
   <div class="summary">
     <div><span>損害額</span><b>${yen(r.damageTotal)}</b></div>
     ${r.afterPredisposition !== r.damageTotal ? `<div><span>素因減額後</span><b>${yen(r.afterPredisposition)}</b></div>` : ''}
@@ -1149,18 +1173,17 @@ function renderResult() {
   </div>
   <p class="shubun"><span>被害者の請求額（主文の形）</span>${esc(shubun)}${shubunNote ? `<span>${esc(shubunNote)}</span>` : ''}</p>
   ${coPlaintiffs(v)}
-  ${propertyResult()}
   ${(() => { const fm = formulaText(r, input); return `<p class="formula"><span>残元本の計算（${fm.steps.after.length ? '給付の一部を減額の前に控除' : '減額してから控除'}）</span><code>${esc(fm.text)}</code>${fm.exact ? '' : '<span class="sm">端数処理・費目拘束の頭打ち・遅延損害金への充当のため、式の値と一致しないことがあります（残元本は計算エンジンの値）。</span>'}</p>`; })()}
   <p class="hint">利率 ${pct(input.rate)}・日数の数え方「${esc(DAYCOUNT[v.opt.dayCount])}」。社会保険給付は元本との間で調整し、不法行為の時に填補されたものとして扱います（最判平成22年9月13日・最大判平成27年3月4日）。</p>
 
   <h3>図</h3>
-  <div class="charts">
-    <figure><figcaption>1 損害額から残元本まで（控除の順序どおり。「減額前」は過失相殺・素因減額の前に控除する給付）</figcaption>${waterfall(v)}</figure>
-    <figure><figcaption>2 費目ごとの埋まり方（費目拘束）</figcaption>${byGroup(v)}</figure>
-    ${(() => { const c = subrogationChart(v); return c ? `<figure><figcaption>3 求償（代位）の内訳</figcaption>${c}</figure>` : ''; })()}
-    ${(() => { const c = capChart(v); return c ? `<figure><figcaption>4 自賠責の枠・支払原資の配分</figcaption>${c}</figure>` : ''; })()}
-    <figure><figcaption>5 元本の残額の推移（点は支払の処理。不法行為時に填補とされる給付は、直近の清算日までさかのぼって元本を減らします）</figcaption>${timeline(v)}</figure>
-  </div>
+  ${figures([
+    ['損害額から残元本まで（控除の順序どおり。「減額前」は過失相殺・素因減額の前に控除する給付）', waterfall(v)],
+    ['費目ごとの埋まり方（費目拘束）', byGroup(v)],
+    ['求償（代位）の内訳', subrogationChart(v)],
+    ['自賠責の枠・支払原資の配分', capChart(v)],
+    ['元本の残額の推移（点は支払の処理。不法行為時に填補とされる給付は、直近の清算日までさかのぼって元本を減らします）', timeline(v)],
+  ])}
 
   <h3>支払ごとの処理</h3>
   ${logTable(v)}
@@ -1172,16 +1195,14 @@ function renderResult() {
   ${recoveryTables(v)}
   ${compareTable(v)}
 
-  <h3>論点の一覧（この事例に関係するもの）</h3>
-  ${issueList(v)}
+  ${propertyResult()}
 
-  <h3>根拠</h3>
-  <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}${DATA.cases[id].url ? `（${esc([DATA.cases[id].caseNo, DATA.cases[id].reporter].filter(Boolean).join('・'))}）` : ''}：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
-  <details><summary>条文</summary><ul class="refs">${DATA.statutes.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
-
-  <p class="report noprint"><a class="btn" href="${esc(reportUrl(v))}" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>
-  <a class="btn light2" href="${REPO}/issues/new?template=proposal.yml" target="_blank" rel="noopener noreferrer">改善を提案</a></p>`;
-  // 狭い画面では表を横にスクロールさせる
+  ${hasProp ? '<h2 class="part">共通</h2>' : ''}
+  ${issuesAndRefs}`;
+  wrapTables(el);
+}
+// 狭い画面では表を横にスクロールさせる
+function wrapTables(el) {
   for (const t of el.querySelectorAll('table.list')) {
     if (t.parentElement.classList.contains('scroll')) continue;
     const w = document.createElement('div'); w.className = 'scroll';
