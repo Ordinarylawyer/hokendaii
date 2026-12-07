@@ -5,7 +5,7 @@ import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
-import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf } from './property.mjs';
+import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, hasProperty } from './property.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
 import { fillWorkbook, buildWorkbook, readSheets } from './xlsx.mjs';
@@ -119,7 +119,7 @@ function renderForm() {
 function secExample() {
   return `<section class="card">
     <h2>設例・メモ</h2>
-    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
+    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['property', '物損・人損と物損の事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
     <label>見出し（メモ。名前等を消した JSON では消えます）<input data-path="meta.title" value="${esc(state.meta.title)}"></label>
     <label>メモ<textarea data-path="meta.memo" rows="2">${esc(state.meta.memo)}</textarea></label>
     <p class="hint">損害を共通書式（裁判所公表）の項目どおりに入れるとき、共通書式の Excel に書き出すときは、上の「共通書式に沿った入力・書き出し」の画面を使います。</p>
@@ -1095,6 +1095,23 @@ function syncIssueDetails() {
   }
 }
 
+// 結果の欄の物損（入力があるとき）
+function propertyResult() {
+  if (!hasProperty(state.property)) return '';
+  const pc = propertyOf(state);
+  const row = (label, n, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th>${esc(label)}</th><td class="num">${n}</td></tr>`;
+  return `<h3>物損</h3><table class="list"><tbody>
+    ${row('損害額', yen(pc.subtotal))}
+    ${row(`過失相殺後（過失 ${pc.ratePercent}%）`, yen(pc.afterNeg))}
+    ${pc.insurance.paid ? row(`車両保険金 ${yen(pc.insurance.paid)} のうち保険会社が代位する額（U13 案${state.options.U13 || 'A'}）`, `−${yen(pc.insurance.subrogation)}`) : ''}
+    ${pc.paidTotal ? row('相手方の保険金など', `−${yen(pc.paidTotal)}`) : ''}
+    ${row('控除後', yen(pc.deducted))}
+    ${pc.attorney ? row('弁護士費用', yen(pc.attorney)) : ''}
+    ${row('物損の請求額', yen(pc.total), 'total')}
+  </tbody></table>
+  <p class="hint">物損は人身損害と別に計算しています（遅延損害金は計算していません）。入力と内訳は「共通書式に沿った入力・書き出し」の画面の「物損」にあります。${pc.insurance.paid ? `${esc(insuranceText(pc))}。` : ''}</p>`;
+}
+
 function renderResult() {
   syncIssueDetails();
   updateCalc();
@@ -1128,6 +1145,7 @@ function renderResult() {
   </div>
   <p class="shubun"><span>被害者の請求額（主文の形）</span>${esc(shubun)}${shubunNote ? `<span>${esc(shubunNote)}</span>` : ''}</p>
   ${coPlaintiffs(v)}
+  ${propertyResult()}
   ${(() => { const fm = formulaText(r, input); return `<p class="formula"><span>残元本の計算（${fm.steps.after.length ? '給付の一部を減額の前に控除' : '減額してから控除'}）</span><code>${esc(fm.text)}</code>${fm.exact ? '' : '<span class="sm">端数処理・費目拘束の頭打ち・遅延損害金への充当のため、式の値と一致しないことがあります（残元本は計算エンジンの値）。</span>'}</p>`; })()}
   <p class="hint">利率 ${pct(input.rate)}・日数の数え方「${esc(DAYCOUNT[v.opt.dayCount])}」。社会保険給付は元本との間で調整し、不法行為の時に填補されたものとして扱います（最判平成22年9月13日・最大判平成27年3月4日）。</p>
 

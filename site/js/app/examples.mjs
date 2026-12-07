@@ -459,4 +459,90 @@ export const EXAMPLES = [
     // 手計算で確かめた値（簡易生命表・賃金センサスの値とライプニッツ係数の式から別に計算。共通書式に初期値の設定で書き出して Excel の式で計算した「過失相殺後」「控除後」とも一致）
     expect: { damageTotal: 142713404, afterNegligence: 128442063, interestPaid: 6942957, principal: 99185020, attorney: 9918502 },
   },
+  // ---------- 物損・人損と物損の事例 ----------
+  {
+    id: 'property-only', group: 'property',
+    title: '物損だけの事例（修理費・評価損・代車費用・相手方の対物賠償の内払）',
+    note: '架空の事例です。物損の入力は「共通書式に沿った入力・書き出し」の画面の「物損」にあります（人身損害はないので、この画面の結果は 0 円です。物損の結果は下の結果の欄の「物損」に出ます）。評価損は修理費の20%、代車費用は日額6,000円×20日。被告の対物賠償保険から50万円の内払があり、全額を控除します。過失は原告1割です。',
+    state: st({
+      basic: { accidentDate: '2025-06-10', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '10' },
+      damages: [], payments: [],
+      case: {
+        caseNo: '令和●年(ワ)第●●●●号', plaintiff: '戊田四郎', defendant: '己野五郎', time: '14:15', place: '大阪市西区○○町3丁目先交差点', evidence: '甲1',
+        scene: '信号機により交通整理の行われていない交差点', manner: '交差点を直進中の原告車両に、左方から進入した被告車両が衝突した。',
+        vehicles: [{ side: '原告側', type: '普通乗用自動車', regNo: 'なにわ300さ1111', driver: '原告', owner: '原告' }, { side: '被告側', type: '普通乗用自動車', regNo: 'なにわ500た2222', driver: '被告', owner: '被告' }],
+        liability: [{ subject: '被告', basis: '民法７０９条', detail: '徐行・左方の安全確認義務違反', evidence: '甲1' }],
+      },
+    }),
+    property: {
+      repair: { amount: '800000', reason: '修理見積書', evidence: '甲3' },
+      tow: { amount: '30000', reason: '', evidence: '甲4' },
+      rental: { daily: '6000', days: '20', reason: '', evidence: '甲5' },
+      hyoka: { percent: '20', reason: '', evidence: '甲6' },
+      paid: [{ label: '被告の対物賠償保険金（内払）', amount: '500000', date: '2025-09-30', note: '' }],
+      attorney: '50000',
+    },
+    expect: { principal: 0 },
+    expectProperty: { subtotal: 1110000, afterNeg: 999000, deducted: 499000, total: 549000 },   // 手計算：80万＋3万＋12万＋16万＝111万、1割減額で99万9000円、内払50万円を引いて49万9000円
+  },
+  {
+    id: 'mixed', group: 'property', detailFrom: 'common-whiplash',
+    title: '人損と物損がある事例（むち打ち＋車両損害・自分の車両保険と免責額）',
+    note: '架空の事例です。人身損害は「むち打ち（傷害のみ）・任意保険の一括対応」の設例と同じです。物損は、原告が自分の車両保険から修理費の保険金40万円（免責5万円）を受けています。車両保険金は、まず修理費の過失割合分（1割、4万5000円）に充て、残り35万5000円の範囲で保険会社が代位します（保険法25条、裁判基準差額説）。被告に請求できる物損は、免責5万円と、代車費用・評価損の過失相殺後の額です（論点 U13 案A。案B にすると、代車費用・評価損も車両保険の対象になります）。物損の入力は「共通書式に沿った入力・書き出し」の画面の「物損」、結果は下の結果の欄の「物損」にあります。',
+    state: st({
+      basic: { accidentDate: '2024-09-02', ratePercent: '', endDate: '2026-03-31', predispositionPercent: '', negligencePercent: '10' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '600000' },
+        { group: 'medical_other', label: '通院交通費', amount: '30000' },
+        { group: 'kyugyo', label: '休業損害', amount: '400000' },
+        { group: 'solatium', label: '傷害慰謝料', amount: '890000' },
+      ],
+      payments: [
+        { date: '2024-12-25', type: 'nini', amount: '200000', application: '', note: '休業損害の内払' },
+        { date: '2025-01-31', type: 'nini', amount: '600000', application: '', note: '治療費（病院へ直接払い）' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    property: {
+      repair: { amount: '450000', reason: '修理見積書', evidence: '甲10' },
+      rental: { daily: '5000', days: '14', reason: '', evidence: '甲11' },
+      hyoka: { percent: '10', reason: '', evidence: '甲12' },
+      insurance: { paid: '400000', deductible: '50000', date: '2024-10-31', evidence: '甲13' },
+    },
+    expect: { afterNegligence: 1728000, interestPaid: 0, principal: 928000, unpaidInterest: 43857, attorney: 92800 },
+    expectProperty: { subtotal: 565000, afterNeg: 508500, subrogation: 355000, deducted: 153500 },   // 手計算：45万＋7万＋4万5000円、1割減額で50万8500円。代位 40万−4万5000円＝35万5000円。残り＝免責5万＋代車6万3000円＋評価損4万0500円
+  },
+  {
+    id: 'TK-H30-04-25', group: 'case',
+    title: '東京高判平成30年4月25日（車両保険金の代位・物損全体に対応）',
+    note: '過失3割の被害者（会社）が、修理費87万8850円から免責10万円を引いた車両保険金77万8850円を受けた事案。車両保険金は修理費と休車損害（日額2万9497円×4日）の全体を填補するとして、保険会社の代位は47万9799円、被害者が請求できるのは21万7988円（論点 U13 案B）。U13 を案A（車両損害に限る）にすると、原審の東京地判平成29年10月19日と同じく、代位51万5195円・請求18万2592円になります。物損の入力は「共通書式に沿った入力・書き出し」の画面の「物損」にあります（金判1552号51頁・判時2416号34頁）。',
+    state: st({
+      basic: { accidentDate: '2015-04-02', ratePercent: '5', endDate: '', predispositionPercent: '', negligencePercent: '30' },
+      damages: [], payments: [],
+      options: { U13: 'B' },
+    }),
+    property: {
+      repair: { amount: '878850' },
+      kyusha: { daily: '29497', days: '4', reason: '（売上額−流動経費）の1日あたりの額×休車日数' },
+      insurance: { paid: '778850', deductible: '100000', date: '2015-07-01' },
+    },
+    expect: { principal: 0 },
+    expectProperty: { subtotal: 996838, afterNeg: 697787, subrogation: 479799, deducted: 217988 },
+  },
+  {
+    id: 'TC-H29-10-19', group: 'case',
+    title: '東京地判平成29年10月19日（経済的全損・車両保険金の代位）',
+    note: '過失7割の被害者が、修理費141万3212円が車両時価額35万円と買替諸費用6万0550円の合計を超えるので経済的全損とされ、車両損害は41万0550円。車両保険金28万9200円は、まず過失相殺分28万7385円に充てられ、保険会社の代位は1815円、被害者が請求できるのは12万1350円（金判1552号55頁・判時2416号38頁）。物損の入力は「共通書式に沿った入力・書き出し」の画面の「物損」にあります。',
+    state: st({
+      basic: { accidentDate: '2015-04-02', ratePercent: '5', endDate: '', predispositionPercent: '', negligencePercent: '70' },
+      damages: [], payments: [],
+    }),
+    property: {
+      repair: { amount: '1413212' },
+      totalLoss: { market: '350000', buyCost: '60550', reason: '' },
+      insurance: { paid: '289200', date: '2016-11-04' },
+    },
+    expect: { principal: 0 },
+    expectProperty: { subtotal: 410550, afterNeg: 123165, subrogation: 1815, deducted: 121350 },
+  },
 ];

@@ -5,7 +5,7 @@ import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
-import { emptyProperty, TOTAL_LOSS_MODES } from './property.mjs';
+import { emptyProperty, TOTAL_LOSS_MODES, hasProperty } from './property.mjs';
 
 export const VERSION = 1;
 
@@ -94,7 +94,8 @@ export function validate(state) {
     if (b[k] !== '' && !(n >= 0 && n < 100)) errors.push(`${label}は 0 以上 100 未満の % で入れてください。`);
   }
   const ds = damagesOf(state).filter((d) => amount(d.amount) > 0);
-  if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
+  if (!ds.length && hasProperty(state.property)) warnings.push('人身損害の入力がないので、人身損害は 0 円として計算しています（物損は「共通書式に沿った入力・書き出し」の画面の「物損」で計算します）。');
+  else if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
   state.payments.forEach((p, i) => {
     if (!amount(p.amount)) return;
     if (!isDate(p.date)) errors.push(`既払金 ${i + 1} の支払日を入れてください。`);
@@ -415,8 +416,11 @@ export function stateFromExample(ex) {
   if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
   s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
   if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };
+  // 物損の入力（項目ごとに、空の入力に重ねる）
+  const ep = ex.property || e.property;
+  if (ep) for (const [k, v] of Object.entries(JSON.parse(JSON.stringify(ep)))) s.property[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...s.property[k], ...v } : v;
   // 架空の設例には、共通書式に沿った入力を付けてある（費目ごとの合計は「費目ごとの金額」と同じ）
-  const extra = EXAMPLE_DETAILS[ex.id];
+  const extra = EXAMPLE_DETAILS[ex.detailFrom || ex.id];
   if (extra) {
     s.case = { ...s.case, ...JSON.parse(JSON.stringify(extra.case || {})) };
     s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
