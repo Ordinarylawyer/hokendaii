@@ -5,8 +5,8 @@ import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
-import { emptyProperty, TOTAL_LOSS_MODES, propertyInUse, PROP_KINDS } from './property.mjs';
-import { emptyDeath, HEIR_SHAPE, HEIR_MAX, deathActive, heirState, estateState, shareCheck, parseShare } from './heirs.mjs';
+import { emptyProperty, TOTAL_LOSS_MODES, propertyInUse, PROP_KINDS, propertyOf } from './property.mjs';
+import { emptyDeath, HEIR_SHAPE, HEIR_MAX, deathActive, heirState, estateState, shareCheck, parseShare, byShare } from './heirs.mjs';
 
 export const VERSION = 1;
 
@@ -170,10 +170,13 @@ export function run(state) {
   const v = runOne(estateState(state));
   if (!v.ok) return v;
   const check = shareCheck(state.death.heirs);
+  // 物損：被相続人の物損の請求額（控除後＋弁護士費用）を相続分で分ける（共通書式の相続等一覧表の物的損害の欄と同じ）
+  const pc = propertyInUse(state) ? propertyOf(state) : null;
   const heirs = state.death.heirs.map((h) => {
-    if (!parseShare(h.share)) return { heir: h, view: { ok: false, errors: ['相続分を入れてください。'] } };
+    const f = parseShare(h.share);
+    if (!f) return { heir: h, view: { ok: false, errors: ['相続分を入れてください。'] } };
     const hs = heirState(state, h, damagesOf);
-    return { heir: h, state: hs, view: runOne(hs) };
+    return { heir: h, state: hs, view: runOne(hs), property: pc ? byShare(pc.total, f) : 0 };
   });
   const warnings = [...v.warnings];
   if (!check.ok) warnings.push(check.message);
@@ -182,7 +185,7 @@ export function run(state) {
   // 論点は、相続人ごとの計算（遺族年金など、その相続人だけの給付を含む）に関係するものも挙げる
   const relevant = new Set(v.relevant);
   for (const x of heirs) for (const id of x.view.relevant || []) relevant.add(id);
-  return { ...v, warnings, relevant, death: { heirs, check } };
+  return { ...v, warnings, relevant, death: { heirs, check, propertyTotal: pc ? pc.total : 0 } };
 }
 
 function runOne(state) {
@@ -481,6 +484,12 @@ export function stateFromExample(ex) {
     s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(extra.detail || {})), enabled: true };
   }
   return normalize(s);
+}
+
+// 物損の請求額（主文の形）。物損は遅延損害金・充当を計算しないので、事故日からの遅延損害金を付ける
+export function propertyShubunText(amountYen, input) {
+  if (!(amountYen > 0)) return '';
+  return `${yen(amountYen)}及びこれに対する${wareki(input.accidentDate)}から支払済みまで年${pct(input.rate).replace('%', '')}パーセントの割合による金員`;
 }
 
 // 主文の形の記載

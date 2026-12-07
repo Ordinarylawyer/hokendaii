@@ -299,9 +299,15 @@ await t('死亡事案：相続等一覧表に相続人ごとに書き、責任�
   s.death = { enabled: true, decedent: '甲野太郎', deathDate: '2025-04-01', source: '', heirs: [
     { key: 'h1', name: '甲野花子', relation: '配偶者', share: '1/2', own: '1000000', ownOther: '', ownOtherLabel: '' },
     { key: 'h2', name: '甲野一郎', relation: '子', share: '1/2', own: '500000', ownOther: '300000', ownOtherLabel: '墓碑建立費' }] };
+  s.propertyDamages = [{ kind: 'repair', label: '', amount: '1000001', cover: '' }];   // 物損：過失2割で 800,001円
   const v = run(s);
   const w = buildWrites(s, v, { side: 'plaintiff', override: true, writeCase: true });
   const h = cellsOf(w, SHEETS.heirs), c = cellsOf(w, SHEETS.case), d = cellsOf(w, SHEETS.damages);
+  // 物損は被相続人の物損の合計を相続分で分ける（53 行。円未満切り捨て）
+  assert.equal(v.death.propertyTotal, 800001);
+  assert.deepEqual([h.F53, h.G53], [400000, 400000]);
+  assert.deepEqual(v.death.heirs.map((x) => x.property), [400000, 400000]);
+  assert.equal(d.F78, 1000001);   // 被相続人の欄（損害額一覧表の物的損害）にも書く
   assert.deepEqual([h.E5, h.F5, h.G5, h.E6, h.G6], ['甲野花子', '配偶者', 0.5, '甲野一郎', 0.5]);
   assert.deepEqual([h.F24, h.G24, h.G25, h.E24, h.E25], [1000000, 500000, 300000, '固有の慰謝料（民法711条）', 'その他の固有の損害']);
   assert.equal(h.F33, 0.2);

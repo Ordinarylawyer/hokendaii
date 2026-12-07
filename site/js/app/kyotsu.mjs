@@ -429,12 +429,14 @@ function writeHeirs(state, view, opts, H, notes) {
   }
   specTypes.forEach((t, i) => H(`E${38 + i}`, BENEFITS[t].label));
   if (specTypes.some((t) => ['pension', 'rosai_izoku'].includes(t))) Note('P38', '受給権者の分だけを、受給権者が相続した逸失利益の額を限度に控除（最大判平成5年3月24日・民集47巻4号3039頁）');
-  list.forEach(({ heir, state: hs, view: hv }, i) => {
+  list.forEach(({ heir, state: hs, view: hv, property }, i) => {
     const c = HEIR_COLS[i];
     H(`E${5 + i}`, heir.name);
     if (heir.relation) H(`F${5 + i}`, heir.relation);
     const f = parseShare(heir.share);
     if (f) H(`G${5 + i}`, f.n / f.d);
+    // 物損の相続額（53 行）：被相続人の物損の合計（損害額一覧表の物的損害の合計）× 相続分
+    if (property) H(`${c}53`, property);
     if (!hv?.ok) return;
     const r = hv.r;
     // 固有の損害（共通書式の式どおり：素因減額・過失相殺は円未満切り捨て）
@@ -455,6 +457,7 @@ function writeHeirs(state, view, opts, H, notes) {
     H(`${c}23`, r.principal - ownAfter + specTotal);
     if (r.attorney) H(`${c}44`, r.attorney);
   });
+  if (view.death.propertyTotal) Note('P53', '被相続人の物損の合計（控除後と弁護士費用の合計）× 相続分（円未満切り捨て）');
   Note('P23', '被相続人の損害と、受取人を定めない既払金を、相続分で費目ごとに按分（円未満切り捨て）し、相続人ごとに素因減額・過失相殺・既払金の充当をした後の元本（固有の損害とその相続人だけの給付を除いた分）');
-  notes.push(`相続等一覧表に、相続人${list.length}人の相続分・相続額・固有の損害${specTypes.length ? '・その相続人だけの給付' : ''}・弁護士費用を書き込みました。相続額は、相続人ごとに計算し直した額で、共通書式の式（被相続人の合計 × 相続分）の代わりに値を書いています。`);
+  notes.push(`相続等一覧表に、相続人${list.length}人の相続分・相続額・固有の損害${specTypes.length ? '・その相続人だけの給付' : ''}・弁護士費用を書き込みました${view.death.propertyTotal ? '（物損は被相続人の物損の合計を相続分で分けた相続額）' : ''}。人損の相続額は、相続人ごとに計算し直した額で、共通書式の式（被相続人の合計 × 相続分）の代わりに値を書いています。`);
 }

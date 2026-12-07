@@ -5,6 +5,7 @@ import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
+import { propertyShubunText } from './model.mjs';
 import { readSouzokufig, decedentCandidates, heirsFromSouzokufig, shareCheck, parseShare, shareText, HEIR_MAX, RELATIONS, deathActive, hasOwnSolatium } from './heirs.mjs';
 import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, propertyInUse, PROP_KINDS } from './property.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
@@ -120,7 +121,7 @@ function renderForm() {
 function secExample() {
   return `<section class="card">
     <h2>設例・メモ</h2>
-    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['property', '物損・人損と物損の事例（架空）'], ['death', '死亡事案（相続人ごと。架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
+    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['property', '物損・人損と物損の事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
     <label>見出し（メモ。名前等を消した JSON では消えます）<input data-path="meta.title" value="${esc(state.meta.title)}"></label>
     <label>メモ<textarea data-path="meta.memo" rows="2">${esc(state.meta.memo)}</textarea></label>
     <p class="hint">損害を共通書式（裁判所公表）の項目どおりに入れるとき、共通書式の Excel に書き出すときは、上の「共通書式に沿った入力・書き出し」の画面を使います。</p>
@@ -371,7 +372,7 @@ function secDeath() {
     ], { max: HEIR_MAX, add: '相続人を足す' })}
     <datalist id="relations">${RELATIONS.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
     ${chk && !chk.ok ? `<p class="msg warn">${esc(chk.message)}</p>` : ''}
-    <p class="hint">相続分は「1/2」のような分数で入れます（相続人は${HEIR_MAX}人まで。共通書式の相続等一覧表の列の数）。遺族固有の慰謝料（民法711条）があるときは、共通書式の責任原因の根拠に民法711条を加えます。遺族年金・労災の遺族補償給付は、既払金の「受取人」で受給権者を選ぶと、その人が相続した逸失利益からだけ控除します（${caseLink('H05-03-24')}）。物損は相続人ごとには分けません。</p>` : ''}
+    <p class="hint">相続分は「1/2」のような分数で入れます（相続人は${HEIR_MAX}人まで。共通書式の相続等一覧表の列の数）。遺族固有の慰謝料（民法711条）があるときは、共通書式の責任原因の根拠に民法711条を加えます。遺族年金・労災の遺族補償給付は、既払金の「受取人」で受給権者を選ぶと、その人が相続した逸失利益からだけ控除します（${caseLink('H05-03-24')}）。物損は、被相続人の物損の請求額を相続分で分けます。</p>` : ''}
   </section>`;
 }
 function applySouzoku(decId) {
@@ -404,17 +405,22 @@ const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${St
 // 結果の欄：相続人ごとの請求額
 function heirsResult(v) {
   if (!v.death) return '';
-  const rows = v.death.heirs.map(({ heir, view }) => {
-    if (!view.ok) return `<tr><th>${esc(heir.name || heir.key)}</th><td>${esc(heir.share)}</td><td colspan="5" class="sm">${esc(view.errors.join(' '))}</td></tr>`;
+  const withProp = v.death.propertyTotal > 0;
+  const rows = v.death.heirs.map(({ heir, view, property }) => {
+    if (!view.ok) return `<tr><th>${esc(heir.name || heir.key)}</th><td>${esc(heir.share)}</td><td colspan="${withProp ? 7 : 5}" class="sm">${esc(view.errors.join(' '))}</td></tr>`;
     const r = view.r, f = parseShare(heir.share);
     const total = r.principal + r.attorney + (view.input.endDate ? (r.unpaidInterest ?? r.interestArrears) : r.interestArrears) + r.fixedInterest;
-    return `<tr><th>${esc(heir.name || heir.key)}<br><span class="sm">${esc(heir.relation)}</span></th><td>${esc(shareText(f))}</td><td class="num">${yen(r.damageTotal)}</td><td class="num">${yen(r.afterNegligence)}</td><td class="num">${yen(r.principal)}</td><td class="num">${r.attorney ? yen(r.attorney) : '—'}</td><td class="num"><b>${yen(total)}</b></td></tr>`;
+    return `<tr><th>${esc(heir.name || heir.key)}<br><span class="sm">${esc(heir.relation)}</span></th><td>${esc(shareText(f))}</td><td class="num">${yen(r.damageTotal)}</td><td class="num">${yen(r.afterNegligence)}</td><td class="num">${yen(r.principal)}</td><td class="num">${r.attorney ? yen(r.attorney) : '—'}</td><td class="num"><b>${yen(total)}</b></td>${withProp ? `<td class="num">${yen(property || 0)}</td><td class="num"><b>${yen(total + (property || 0))}</b></td>` : ''}</tr>`;
   }).join('');
-  const shubun = v.death.heirs.filter((x) => x.view.ok).map(({ heir, view }) => { const t = shubunText(view); return `<li><b>${esc(heir.name || heir.key)}</b>：${esc(t.text)}${t.note ? `<br><span class="sm">${esc(t.note)}</span>` : ''}</li>`; }).join('');
+  const shubun = v.death.heirs.filter((x) => x.view.ok).map(({ heir, view, property }) => {
+    const t = shubunText(view);
+    const pt = withProp ? propertyShubunText(property, view.input) : '';
+    return `<li><b>${esc(heir.name || heir.key)}</b>：${withProp ? '人損 ' : ''}${esc(t.text)}${t.note ? `<br><span class="sm">${esc(t.note)}</span>` : ''}${pt ? `<br>物損 ${esc(pt)}` : ''}</li>`;
+  }).join('');
   return `<h2 class="part">相続人ごとの請求額</h2>
-  <div class="scroll"><table class="list"><thead><tr><th>相続人</th><th>相続分</th><th>損害額（相続分＋固有）</th><th>過失相殺後</th><th>残元本</th><th>弁護士費用</th><th>請求額</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="scroll"><table class="list"><thead><tr><th>相続人</th><th>相続分</th><th>損害額（相続分＋固有）</th><th>過失相殺後</th><th>残元本</th><th>弁護士費用</th><th>${withProp ? '人損の請求額' : '請求額'}</th>${withProp ? '<th>物損（相続分）</th><th>合計</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
   <p class="shubun"><span>相続人ごとの請求額（主文の形）</span></p><ul class="refs">${shubun}</ul>
-  <p class="hint">被相続人の損害と、受取人を決めていない既払金を、相続分で費目ごとに分け（円未満切り捨て）、固有の損害と、その相続人だけが受けた給付を加えて、相続人ごとに計算しています。下の「被相続人の損害（相続前）」は、相続人ごとに分ける前の被相続人の分です（受取人を決めた既払金と固有の損害を含みません）。</p>
+  <p class="hint">被相続人の損害と、受取人を決めていない既払金を、相続分で費目ごとに分け（円未満切り捨て）、固有の損害と、その相続人だけが受けた給付を加えて、相続人ごとに計算しています。${withProp ? `物損は、被相続人の物損の請求額（${yen(v.death.propertyTotal)}。控除後と弁護士費用の合計）を相続分で分けています（円未満切り捨て。共通書式の相続等一覧表の物的損害の欄と同じ）。物損の遅延損害金は事故日から付けています。` : ''}下の「被相続人の損害（相続前）」は、相続人ごとに分ける前の被相続人の分です（受取人を決めた既払金と固有の損害を含みません）。</p>
   <h2 class="part">被相続人の損害（相続前）</h2>`;
 }
 

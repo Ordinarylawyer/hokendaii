@@ -89,6 +89,21 @@ export const EXAMPLE_DETAILS = {
       solatium: [sol('死亡慰謝料', 14000000, '被害者本人の慰謝料（相続分）と原告固有の慰謝料')],
     },
   },
+  'death-heirs': {
+    case: {
+      ...parties, plaintiff: '', defendant: '乙川次郎', place: '大阪市北区○○町2丁目先横断歩道', scene: '信号機により交通整理の行われている交差点',
+      manner: '青信号に従って横断歩道を横断中の被害者（甲野太郎）に、右折してきた被告車両が衝突した。被害者は同日死亡した。原告らは被害者の妻と子である。',
+      birth: '1970-02-14', job: '会社員', injury: '脳挫傷',
+      treatments: [tr('Ｆ救命救急センター', '入院', '2025-04-01', '2025-04-01')],
+      fixedLabel: '死亡日', fixedDate: '2025-04-01',
+      liability: [{ subject: '被告', basis: '民法７０９条', detail: '右折時の歩行者の安全確認義務違反', evidence: '甲1' }],
+    },
+    detail: {
+      otherActive: [{ label: '葬儀費用', amount: '1500000', reason: '', evidence: '甲7' }],
+      ippitsu: { periods: [{ income: '5000000', lossRate: '100', livingRate: '30', endAge: '67' }, { income: '', lossRate: '', livingRate: '', endAge: '' }, { income: '', lossRate: '', livingRate: '', endAge: '' }], reason: '事故前年の年収。一家の支柱（生活費控除率30%）、就労可能年数12年（55歳から67歳）', evidence: '甲6' },
+      solatium: [sol('死亡慰謝料', 24000000, '被害者本人の慰謝料（遺族固有の慰謝料は相続人ごとに入れる）')],
+    },
+  },
   fictional: {
     case: {
       ...parties, plaintiff: '甲野五郎', defendant: '乙川七郎', place: '大阪市淀川区○○1丁目先交差点', scene: '信号機により交通整理の行われている交差点',
