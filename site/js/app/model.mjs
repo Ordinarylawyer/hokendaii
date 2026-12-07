@@ -6,6 +6,7 @@ import { pct, wareki, nextDay } from './format.mjs';
 import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 import { emptyProperty, TOTAL_LOSS_MODES, propertyInUse, PROP_KINDS } from './property.mjs';
+import { emptyDeath, HEIR_SHAPE, HEIR_MAX, deathActive, heirState, estateState, shareCheck, parseShare } from './heirs.mjs';
 
 export const VERSION = 1;
 
@@ -32,6 +33,7 @@ export function emptyState() {
     detail: emptyDetail(),
     propertyDamages: [],         // 物損（費目ごとの金額）：{ kind（PROP_KINDS）, label, amount, cover（車両保険の対象。''＝U13 の案による、'yes'／'no'） }
     property: emptyProperty(),   // 物損（共通書式の物的損害の欄に沿った入力と、車両保険金・既払金・弁護士費用）
+    death: emptyDeath(),         // 死亡事案：被相続人と相続人（相続分・固有の損害）。相続人ごとに計算し直す
     kyotsu: { side: 'plaintiff', override: true, remarks: true, writeCase: true },
   };
 }
@@ -136,7 +138,7 @@ export function toInput(state, u12 = state.options.U12) {
     predispositionClause: !!b.predispositionClause,
     damages: damagesOf(state).filter((d) => amount(d.amount) > 0).map((d) => ({ item: d.label || GROUPS[d.group], group: d.group, amount: amount(d.amount) })),
     payments: state.payments
-      .map((p, i) => ({ date: p.date, type: p.type, amount: amount(p.amount), application: p.application || (p.type === 'nini' ? state.options.applicationNini : undefined) || undefined, _index: i }))
+      .map((p, i) => ({ date: p.date, type: p.type, amount: amount(p.amount), application: p.application || (p.type === 'nini' ? state.options.applicationNini : undefined) || undefined, _index: i, ...(Array.isArray(p.groups) ? { groups: p.groups } : {}) }))
       .filter((p) => p.amount > 0),
   };
   if (b.endDate) input.endDate = b.endDate;
@@ -163,6 +165,27 @@ export function toOptions(state, override = {}) {
 
 // 計算して、画面で使う形にまとめる
 export function run(state) {
+  if (!deathActive(state)) return runOne(state);
+  // 死亡事案：被相続人の欄（相続前の損害。受取人を決めた既払金を除く）と、相続人ごとの計算
+  const v = runOne(estateState(state));
+  if (!v.ok) return v;
+  const check = shareCheck(state.death.heirs);
+  const heirs = state.death.heirs.map((h) => {
+    if (!parseShare(h.share)) return { heir: h, view: { ok: false, errors: ['相続分を入れてください。'] } };
+    const hs = heirState(state, h, damagesOf);
+    return { heir: h, state: hs, view: runOne(hs) };
+  });
+  const warnings = [...v.warnings];
+  if (!check.ok) warnings.push(check.message);
+  const keys = new Set(state.death.heirs.map((h) => h.key));
+  if (state.payments.some((p) => p.heir && !keys.has(p.heir))) warnings.push('既払金の受取人に、相続人の欄にない人があります（その既払金は計算に入れていません）。');
+  // 論点は、相続人ごとの計算（遺族年金など、その相続人だけの給付を含む）に関係するものも挙げる
+  const relevant = new Set(v.relevant);
+  for (const x of heirs) for (const id of x.view.relevant || []) relevant.add(id);
+  return { ...v, warnings, relevant, death: { heirs, check } };
+}
+
+function runOne(state) {
   const v = validate(state);
   if (v.errors.length) return { ...v, ok: false };
   const input = toInput(state);
@@ -337,6 +360,7 @@ export function anonymize(state) {
     pr.insurance.evidence = '';
   }
   (s.propertyDamages || []).forEach((x) => { x.label = ''; });
+  if (s.death) { s.death.decedent = ''; s.death.source = ''; s.death.heirs.forEach((h, i) => { h.name = `相続人${i + 1}`; h.ownOtherLabel = h.ownOtherLabel ? '固有の損害' : ''; }); }
   return s;
 }
 
@@ -364,6 +388,8 @@ export function normalize(obj) {
   s.property = deepNormalize(obj.property, base.property);
   if (!TOTAL_LOSS_MODES[s.property.totalLoss.mode]) s.property.totalLoss.mode = 'auto';
   if (!['A', 'B'].includes(s.options.U13)) s.options.U13 = 'A';
+  s.death = deepNormalize(obj.death, base.death);
+  s.death.heirs = s.death.heirs.slice(0, HEIR_MAX).map((h, i) => ({ ...h, key: /^[\w-]{1,20}$/.test(h.key) ? h.key : `h${i + 1}` }));
   s.propertyDamages = Array.isArray(obj.propertyDamages) ? obj.propertyDamages.slice(0, 200).map((x) => { const r = deepNormalize(x, ROW_SHAPES.propertyDamages); if (!PROP_KINDS[r.kind]) r.kind = 'extra'; if (!['', 'yes', 'no'].includes(r.cover)) r.cover = ''; return r; }) : [];
   // 前の版の保存データ（物損の入れ方の欄がない）で物損の欄に入力があれば、それを使う
   if (obj.property && typeof obj.property === 'object' && !('enabled' in obj.property)) s.property.enabled = true;
@@ -377,7 +403,9 @@ export function normalize(obj) {
     date: str(p?.date), type: BENEFITS[p?.type] ? p.type : 'non_deductible', amount: str(p?.amount),
     application: ['', 'legal', 'principal_plus_interest', 'principal_waive'].includes(p?.application) ? p.application : '', note: str(p?.note),
     niniKind: p?.niniKind === 'treatment' ? 'treatment' : 'other',
+    heir: typeof p?.heir === 'string' && /^[\w-]{0,20}$/.test(p.heir) ? p.heir : '',   // 死亡事案：その相続人だけが受けた給付（遺族年金など）。'' は被相続人の分（相続分で分ける）
   })) : [];
+  if (!s.death.heirs.length) for (const p of s.payments) p.heir = '';
   return s;
 }
 // 既定の形（base）に合わせて、知らない欄を捨て、型をそろえる。配列は要素の形を base の最初の要素か既定の要素に合わせる
@@ -397,6 +425,7 @@ export const ROW_SHAPES = {
   otherPassive: { label: '', amount: '', reason: '', evidence: '' },
   solatium: { kind: '', amount: '', reason: '', evidence: '' },
   propertyDamages: { kind: 'repair', label: '', amount: '', cover: '' },
+  heirs: HEIR_SHAPE,
   extra: { label: '', amount: '', reason: '', evidence: '', cover: '' },   // 物損のその他の損害。cover：車両保険の対象か（''＝U13 の案による、'yes'／'no'）
   paid: { label: '', amount: '', date: '', note: '' },   // 物損の既払金（相手方の対物賠償保険金など。全額を控除）
   periods: null,
@@ -436,6 +465,7 @@ export function stateFromExample(ex) {
   s.damages = JSON.parse(JSON.stringify(e.damages));
   s.payments = JSON.parse(JSON.stringify(e.payments));
   if (e.propertyDamages) s.propertyDamages = JSON.parse(JSON.stringify(e.propertyDamages));
+  if (e.death) s.death = { ...s.death, ...JSON.parse(JSON.stringify(e.death)) };
   if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
   s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
   if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };

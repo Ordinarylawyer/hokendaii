@@ -89,7 +89,7 @@ export const EXAMPLES = [
     id: 'common-death',
     group: 'common',
     title: '死亡事故（配偶者の分・遺族年金と自賠責・U9）',
-    note: '架空の事例です。亡くなった方の損害を相続分で按分した額と、配偶者固有の慰謝料を、配偶者の分として入れています（相続人ごとの按分はアプリの外で行います）。自賠責の死亡保険金3000万円のうち配偶者の分1500万円と、配偶者が受け取る遺族厚生年金の支給確定分を引きます。年金を過失相殺の前に引くか後に引くか（U9）は最高裁で判決待ちです。',
+    note: '架空の事例です。亡くなった方の損害を相続分で按分した額と、配偶者固有の慰謝料を、配偶者の分として入れています（相続人全員について相続人ごとに計算する例は「死亡事案（相続人ごと）」の設例にあります）。自賠責の死亡保険金3000万円のうち配偶者の分1500万円と、配偶者が受け取る遺族厚生年金の支給確定分を引きます。年金を過失相殺の前に引くか後に引くか（U9）は最高裁で判決待ちです。',
     state: st({
       basic: { accidentDate: '2024-05-20', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '20' },
       damages: [
@@ -544,5 +544,40 @@ export const EXAMPLES = [
     },
     expect: { principal: 0 },
     expectProperty: { subtotal: 410550, afterNeg: 123165, subrogation: 1815, deducted: 121350 },
+  },
+  // ---------- 死亡事案（相続人ごとに計算する） ----------
+  {
+    id: 'death-heirs', group: 'death',
+    title: '死亡事故（妻と子2人・遺族固有の慰謝料・遺族厚生年金・自賠責）',
+    note: '架空の事例です。被相続人（夫）の損害と自賠責の死亡保険金3000万円を、相続分（妻2分の1、子各4分の1）で費目ごとに分け、相続人ごとに固有の慰謝料（民法711条）を加えて計算します。妻が受け取る遺族厚生年金は、既払金の受取人を妻にして、妻が相続した逸失利益からだけ控除します（最大判平成5年3月24日）。相続人の入力は「死亡事案（相続人ごとに計算する）」の欄にあります。相続関係説明図等メーカーの JSON からも取り込めます。',
+    state: st({
+      basic: { accidentDate: '2025-04-01', ratePercent: '', endDate: '', predispositionPercent: '', negligencePercent: '20' },
+      damages: [
+        { group: 'funeral', label: '葬儀費', amount: '1500000' },
+        { group: 'ippitsu', label: '死亡逸失利益', amount: '40000001' },
+        { group: 'solatium', label: '死亡慰謝料（本人分）', amount: '24000000' },
+      ],
+      payments: [
+        { date: '2025-09-30', type: 'jibai', amount: '30000000', application: '', note: '死亡保険金', heir: '' },
+        { date: '2025-12-15', type: 'pension', amount: '3000000', application: '', note: '遺族厚生年金（支給確定分）', heir: 'h1' },
+      ],
+      options: { attorneyMode: 'rate', attorneyPercent: '10' },
+      case: {
+        plaintiff: '', defendant: '乙川次郎', fixedLabel: '死亡日', fixedDate: '2025-04-01',
+        liability: [{ subject: '被告', basis: '民法７０９条', detail: '前方不注視', evidence: '甲1' }],
+      },
+      death: { enabled: true, decedent: '甲野太郎', deathDate: '2025-04-01', source: '', heirs: [
+        { key: 'h1', name: '甲野花子', relation: '配偶者', share: '1/2', own: '1000000', ownOther: '', ownOtherLabel: '' },
+        { key: 'h2', name: '甲野一郎', relation: '子', share: '1/4', own: '500000', ownOther: '', ownOtherLabel: '' },
+        { key: 'h3', name: '甲野二郎', relation: '子', share: '1/4', own: '500000', ownOther: '', ownOtherLabel: '' },
+      ] },
+    }),
+    // 被相続人の欄（相続前。遺族年金を除く）
+    expect: { afterNegligence: 52400001 },   // 逸失利益 40000001×0.8＝32000000.8 を四捨五入
+    // 相続人ごとの残元本（手計算）
+    //   妻：損害（相続分＋固有）3375万 → 過失相殺後 2700万。自賠責1500万から遅延損害金 2700万×3%×182/365＝40万3890円 を引いた 1459万6110円 を元本に充当 → 1240万3890円。
+    //       遺族厚生年金 300万×（1−0.2）＝240万 を逸失利益から控除 → 1000万3890円
+    //   子：損害 1687万5000円（逸失利益は 40000001×1/4 の切り捨て 1000万）→ 1350万。自賠責750万から遅延損害金 20万1945円 → 620万1945円
+    expectHeirs: [10003890, 6201945, 6201945],
   },
 ];

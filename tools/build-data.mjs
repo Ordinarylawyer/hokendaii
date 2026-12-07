@@ -27,7 +27,7 @@ export function build() {
     })),
     statutes: statutes.statutes.map((s) => {
       const m = /law\/([0-9A-Z]+)/.exec(s.url || '');
-      return { law: s.law, article: s.article, summary: s.summary, url: m ? `https://laws.e-gov.go.jp/law/${m[1]}` : '' };
+      return { law: s.law, article: s.article, summary: s.summary, url: m ? `https://laws.e-gov.go.jp/law/${m[1]}` : '', when: s.when || '' };
     }),
     jibaiLimits: read('jibai_limits.json'),
     legalRates: read('legal_rates.json'),

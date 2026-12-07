@@ -7,6 +7,7 @@ import { serialDate } from './xlsx.mjs';
 import { legalRate } from './model.mjs';
 import { BENEFITS } from '../engine/engine.mjs';
 import { emptyProperty, PROP_ROWS, ADDBACK_LABEL } from './property.mjs';
+import { HEIR_SHAPE, HEIR_MAX } from './heirs.mjs';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const str = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : String(v).trim());
@@ -354,7 +355,37 @@ export function readKyotsu(sheets) {
   const c = readCase(sheets);
   const sides = {};
   for (const side of Object.keys(SIDES)) sides[side] = readSide(sheets, side, c.case, c.accidentDate);
-  return { case: c.case, accidentDate: c.accidentDate, caseHasData: c.hasData, sides };
+  return { case: c.case, accidentDate: c.accidentDate, caseHasData: c.hasData, sides, heirs: readHeirs(sheets) };
+}
+
+// 相続等一覧表（死亡事案）の相続人：氏名・続柄・相続分（E〜G 列の 5〜12 行）と、固有の損害（24〜28 行。相続人ごとの列 F〜M）
+const toFraction = (x) => {
+  if (!isNum(x) || x <= 0) return '';
+  for (let d = 1; d <= 1000; d++) { const n = Math.round(x * d); if (Math.abs(n / d - x) < 1e-9) return d === 1 ? String(n) : `${n}/${d}`; }
+  return String(x);
+};
+export function readHeirs(sheets) {
+  const { val } = reader(sheets);
+  const H = (ref) => val(SHEETS.heirs, ref);
+  const cols = ['F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
+  const heirs = [];
+  for (let i = 0; i < HEIR_MAX; i++) {
+    const name = str(H(`E${5 + i}`));
+    const share = H(`G${5 + i}`);
+    if (!name && !isNum(share)) continue;
+    const h = { ...HEIR_SHAPE, key: `h${i + 1}`, name, relation: /プルダウン/.test(str(H(`F${5 + i}`))) ? '' : str(H(`F${5 + i}`)), share: isNum(share) ? toFraction(share) : str(share) };
+    let own = 0, other = 0; const labels = [];
+    for (let r = 24; r <= 28; r++) {
+      const a = H(`${cols[i]}${r}`);
+      if (!isNum(a) || !a) continue;
+      const label = str(H(`E${r}`));
+      if (/慰謝料/.test(label)) own += a; else { other += a; if (label) labels.push(label); }
+    }
+    if (own) h.own = String(own);
+    if (other) { h.ownOther = String(other); h.ownOtherLabel = labels.join('・'); }
+    heirs.push(h);
+  }
+  return heirs;
 }
 
 // 書き込み（buildWrites の cells）を、読み込んだシートの写しに当てる（自分の入力を同じ読み方で比べるため）

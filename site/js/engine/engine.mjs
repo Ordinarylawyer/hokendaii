@@ -211,7 +211,8 @@ export function compute(input, options = {}) {
       const timing = b.timing === 'tort' ? 'tort' : (opt[b.timing] === 'B' ? 'payment' : 'tort');
       // 控除後相殺（減額の前に控除）なら、給付額 ×（1 − 素因減額）×（1 − 過失割合）だけ請求権が減る（保険者の代位額も同じ）
       const effective = order === 'after' ? rnd(p.amount * (1 - pre) * (1 - neg)) : p.amount;
-      const used = takeFromGroup(b.group, effective, p);
+      // p.groups：その給付が填補する費目を、給付の種類によらず限るとき（死亡事案で、受給権者の遺族年金を逸失利益の相続分に限るなど）
+      const used = takeFromGroup(p.groups || b.group, effective, p);
       if (timing === 'tort') reduceRetro(used); else reduceAt(used, p.date);
       subrogation.push({ payer: b.payer || p.type, type: p.type, date: p.date, amount: used, paid: p.amount, effective, discarded: effective - used, order, timing, index: p._index });
       log.push({ step: '社会保険', date: p.date, type: p.type, amount: p.amount, deducted: used, order, timing, principal });
