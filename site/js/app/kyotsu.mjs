@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { computeDetail, mergeDamages, MAX, gradeText, adoptedGrade } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
-import { propertyOf, propertyInUse, insuranceText, PROP_ROWS } from './property.mjs';
+import { propertyOf, propertyInUse, insuranceNote, PROP_ROWS, ADDBACK_LABEL } from './property.mjs';
 
 export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表' };
 
@@ -329,19 +329,31 @@ export function buildWrites(state, view, opts) {
       PA(x.row, x.amount, x.reason, x.evidence);
     }
     D(`${S.amount}${PROP_ROWS.rate}`, pc.ratePercent / 100);
-    // 車両保険金：理由等の欄（G 列など）は「支払額」、金額の欄は充当額（保険会社が代位する額。負の数）
+    // 車両保険金（94 行）：金額の欄に支払額の全額を控除として書き、理由等の欄（表示形式が「支払額」）に支払額を書く。
+    // 95 行に、過失割合分に充当される額（控除しない額）を正の数で書き戻し、理由等（試算の欄では備考）に考え方を書く。
+    // 合わせた控除額は、保険会社が代位する額になる（控除後の額は代位額だけを控除したときと同じ）
+    let nextPaid = PROP_ROWS.paidFirst;
     if (pc.insurance.paid) {
-      D(`${S.amount}${PROP_ROWS.insurance}`, -pc.insurance.subrogation);
+      const u13 = state.options.U13 || 'A';
+      D(`${S.amount}${PROP_ROWS.insurance}`, -pc.insurance.paid);
       D(`${S.reason}${PROP_ROWS.insurance}`, pc.insurance.paid);
       if (pc.insurance.evidence && S.evidence) D(`${S.evidence}${PROP_ROWS.insurance}`, pc.insurance.evidence);
-      notes.push(`物損：${insuranceText(pc)}。共通書式の車両保険金の行には、支払額（${S.reasonLabel}の欄）と、充当額として代位の額（${S.label}の金額の欄）を書き込みました（論点 U13 案${state.options.U13 || 'A'}）。`);
+      if (pc.insurance.addBack) {
+        D(`E${nextPaid}`, ADDBACK_LABEL);
+        D(`${S.amount}${nextPaid}`, pc.insurance.addBack);
+        Note(`${S.reason}${nextPaid}`, insuranceNote(pc, u13));
+        nextPaid++;
+      }
+      notes.push(`物損：共通書式の車両保険金の行（${PROP_ROWS.insurance} 行）に支払額 ${yen(pc.insurance.paid)} を控除として書き、${pc.insurance.addBack ? `${PROP_ROWS.paidFirst} 行に過失割合分への充当 ${yen(pc.insurance.addBack)} を書き戻しました（差し引きの控除額は、保険会社が代位する ${yen(pc.insurance.subrogation)}）${opts.remarks !== false ? `。考え方を「${S.reasonLabel}」欄に記載しています` : ''}` : '過失割合分への充当はありません（控除額は支払額の全額）'}（論点 U13 案${u13}）。`);
     }
-    pc.paid.slice(0, PROP_ROWS.paidLast - PROP_ROWS.paidFirst + 1).forEach((x, i) => {
-      const row = PROP_ROWS.paidFirst + i;
+    const room = PROP_ROWS.paidLast - nextPaid + 1;
+    pc.paid.slice(0, room).forEach((x, i) => {
+      const row = nextPaid + i;
       D(`E${row}`, x.label);
       D(`${S.amount}${row}`, -x.amount);
       D(`${S.reason}${row}`, x.amount);
     });
+    if (pc.paid.length > room) notes.push(`物損：相手方の保険金などの行が共通書式の空き行（${room} 行）より多いため、書き込めない行があります。`);
     if (pc.attorney) D(`${S.amount}${PROP_ROWS.attorney}`, pc.attorney);
     if (pc.judge.totalLoss) notes.push('物損：経済的全損として、車両修理費に代えて買換差額・登録手続関係費を書き込みました。');
     notes.push(...pc.notes.map((t) => `物損：${t}`));

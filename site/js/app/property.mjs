@@ -126,7 +126,7 @@ export function computeProperty(p, { negligencePercent = '', u13 = 'A', simple =
   const coveredFault = floorPct(coveredTotal, ratePercent);
   const coveredAfter = coveredTotal - coveredFault;
   const subrogation = P ? Math.min(coveredAfter, Math.max(0, P - coveredFault)) : 0;
-  const insurance = { paid: P, deductible: amt(p.insurance.deductible), date: p.insurance.date || '', evidence: p.insurance.evidence || '', coveredTotal, coveredFault, coveredAfter, subrogation, toFault: P ? Math.min(P, coveredFault) : 0, labels: covered.map((r) => r.label) };
+  const insurance = { paid: P, deductible: amt(p.insurance.deductible), date: p.insurance.date || '', evidence: p.insurance.evidence || '', coveredTotal, coveredFault, coveredAfter, subrogation, toFault: P ? Math.min(P, coveredFault) : 0, addBack: P - subrogation, labels: covered.map((r) => r.label) };
   if (P && !coveredTotal) notes.push('車両保険金を入れましたが、代位の対象とする損害（「車両保険の対象」に印のある行）がないので、控除していません。');
 
   // 相手方の対物賠償保険金など（弁済として全額を控除）
@@ -159,6 +159,16 @@ export function propertyInUse(state) {
   const simple = (state.propertyDamages || []).some((x) => amt(x.amount));
   const shared = amt(p.insurance.paid) > 0 || p.paid.some((x) => amt(x.amount)) || amt(p.attorney) > 0;
   return simple || shared || (p.enabled && hasProperty(p));
+}
+
+// 共通書式の「損害の填補等」に書く、車両保険金の充当の考え方（95 行の理由等・備考）
+export const ADDBACK_LABEL = '車両保険金のうち過失割合分への充当（控除しない）';
+export function insuranceNote(pc, u13) {
+  const i = pc.insurance;
+  if (!i.paid) return '';
+  const over = Math.max(0, i.paid - i.toFault - i.subrogation);
+  if (!i.coveredTotal) return `車両保険金 ${yen(i.paid)} に対応する損害がないので、控除しない（論点 U13 案${u13}）`;
+  return `裁判基準差額説（保険法25条1項2号・2項）。車両保険金 ${yen(i.paid)}${i.deductible ? `（免責 ${yen(i.deductible)}）` : ''}は、まず対応する損害（${i.labels.join('・')}、計 ${yen(i.coveredTotal)}）のうち被保険者の過失割合分（${pc.ratePercent}%、${yen(i.coveredFault)}）に${i.toFault < i.coveredFault ? `、その額に満たない ${yen(i.toFault)} の全額が` : ''}充当され、残り ${yen(i.subrogation)} の範囲で保険会社が代位する${over ? `（代位は対応する損害の過失相殺後の額 ${yen(i.coveredAfter)} が上限なので、これを超える ${yen(over)} も控除しない）` : ''}。支払額 ${yen(i.paid)} − 過失割合分への充当 ${yen(i.addBack)} ＝ 控除額 ${yen(i.subrogation)}。被保険者は、免責額など保険金で填補されない損害を優先して加害者から回収する（論点 U13 案${u13}：${u13 === 'B' ? '物損全体に対応' : '車両損害に対応'}）`;
 }
 
 // 車両保険金の代位の計算の説明（画面と書き出しの備考に使う）
