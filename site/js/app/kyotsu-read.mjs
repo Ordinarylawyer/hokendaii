@@ -1,13 +1,13 @@
 // 入力済みの共通書式（交通損害賠償事件の共通書式。令和8年5月14日版）を読み、欄（原告側主張等・被告側主張等・試算1〜4）ごとの主張を取り出す。
 // kyotsu.mjs の書き込み（buildWrites）の逆。数式のセルは、保存されている計算結果があればそれを使い、
 // なければ入力欄から計算し直す（小計・合計・治療費・通院交通費・休業損害・逸失利益）。
-import { SHEETS, SIDES } from './kyotsu.mjs';
+import { SHEETS, SIDES, HEIR_SHEETS } from './kyotsu.mjs';
 import { computeDetail, emptyDetail, emptyCase, MAX, migrateSequela } from './detail.mjs';
 import { serialDate } from './xlsx.mjs';
 import { legalRate } from './model.mjs';
 import { BENEFITS } from '../engine/engine.mjs';
 import { emptyProperty, PROP_ROWS, ADDBACK_LABEL } from './property.mjs';
-import { HEIR_SHAPE, HEIR_MAX } from './heirs.mjs';
+import { HEIR_SHAPE, HEIR_PER_SHEET } from './heirs.mjs';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const str = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : String(v).trim());
@@ -366,24 +366,28 @@ const toFraction = (x) => {
 };
 export function readHeirs(sheets) {
   const { val } = reader(sheets);
-  const H = (ref) => val(SHEETS.heirs, ref);
   const cols = ['F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
   const heirs = [];
-  for (let i = 0; i < HEIR_MAX; i++) {
-    const name = str(H(`E${5 + i}`));
-    const share = H(`G${5 + i}`);
-    if (!name && !isNum(share)) continue;
-    const h = { ...HEIR_SHAPE, key: `h${i + 1}`, name, relation: /プルダウン/.test(str(H(`F${5 + i}`))) ? '' : str(H(`F${5 + i}`)), share: isNum(share) ? toFraction(share) : str(share) };
-    let own = 0, other = 0; const labels = [];
-    for (let r = 24; r <= 28; r++) {
-      const a = H(`${cols[i]}${r}`);
-      if (!isNum(a) || !a) continue;
-      const label = str(H(`E${r}`));
-      if (/慰謝料/.test(label)) own += a; else { other += a; if (label) labels.push(label); }
+  // 相続等一覧表と、その複製（(2)、(3)…）を順に読む
+  for (const sheet of HEIR_SHEETS) {
+    if (!sheets[sheet]) continue;
+    const H = (ref) => val(sheet, ref);
+    for (let i = 0; i < HEIR_PER_SHEET; i++) {
+      const name = str(H(`E${5 + i}`));
+      const share = H(`G${5 + i}`);
+      if (!name && !isNum(share)) continue;
+      const h = { ...HEIR_SHAPE, key: `h${heirs.length + 1}`, name, relation: /プルダウン/.test(str(H(`F${5 + i}`))) ? '' : str(H(`F${5 + i}`)), share: isNum(share) ? toFraction(share) : str(share) };
+      let own = 0, other = 0; const labels = [];
+      for (let r = 24; r <= 28; r++) {
+        const a = H(`${cols[i]}${r}`);
+        if (!isNum(a) || !a) continue;
+        const label = str(H(`E${r}`));
+        if (/慰謝料/.test(label)) own += a; else { other += a; if (label) labels.push(label); }
+      }
+      if (own) h.own = String(own);
+      if (other) { h.ownOther = String(other); h.ownOtherLabel = labels.join('・'); }
+      heirs.push(h);
     }
-    if (own) h.own = String(own);
-    if (other) { h.ownOther = String(other); h.ownOtherLabel = labels.join('・'); }
-    heirs.push(h);
   }
   return heirs;
 }

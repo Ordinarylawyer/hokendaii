@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/js/app/detail.mjs';
-import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
+import { buildWrites, checkTemplate, READ_SHEETS } from '../site/js/app/kyotsu.mjs';
 import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
 import { listHtml } from '../site/js/app/listview.mjs';
 import { readKyotsu, readSide, applyWrites, readHeirs } from '../site/js/app/kyotsu-read.mjs';
@@ -330,8 +330,49 @@ await t('死亡事案：相続等一覧表に相続人ごとに書き、責任�
   assert.equal(cellsOf(buildWrites(s, run(s), { side: 'plaintiff', override: true, writeCase: true }), SHEETS.case).E27, '民法７０９条');
 });
 
+// 相続人が10人（妻1/2、子9人各18分の1）の死亡事案
+const manyHeirs = () => {
+  const s = ex();
+  s.basic.accidentDate = '2025-04-01'; s.basic.negligencePercent = '0'; s.basic.predispositionPercent = '';
+  s.detail.enabled = false;
+  s.damages = [{ group: 'ippitsu', label: '死亡逸失利益', amount: '36000000' }];
+  s.payments = [];
+  s.death = { enabled: true, decedent: '甲野太郎', deathDate: '2025-04-01', source: '', heirs: [
+    { key: 'h1', name: '甲野花子', relation: '配偶者', share: '1/2', own: '1000000', ownOther: '', ownOtherLabel: '' },
+    ...Array.from({ length: 9 }, (_, i) => ({ key: `h${i + 2}`, name: `甲野子${i + 1}`, relation: '子', share: '1/18', own: '100000', ownOther: '', ownOtherLabel: '' })),
+  ] };
+  return s;
+};
+await t('死亡事案：相続人が8人を超えるときは、相続等一覧表を複製したシートに8人ずつ書き、読み直せる', () => {
+  const s = manyHeirs(), v = run(s);
+  const w = buildWrites(s, v, { side: 'plaintiff', override: true, writeCase: true });
+  const h1 = cellsOf(w, SHEETS.heirs), h2 = cellsOf(w, `${SHEETS.heirs}(2)`);
+  assert.deepEqual([h1.E5, h1.E12, h1.M23, h2.E5, h2.E6, h2.E7], ['甲野花子', '甲野子7', 2000000, '甲野子8', '甲野子9', undefined]);
+  assert.equal(h2.F23 + 100000, v.death.heirs[8].view.r.principal);
+  assert.equal(h2.F33, 0);
+  assert.match(h2.P16, /9人目から10人目（2枚目／全2枚）/);
+  assert.ok(w.notes.some((n) => n.includes('相続等一覧表（死亡事案で使用）(2)')));
+  const back = readHeirs(applyWrites({ [SHEETS.heirs]: {}, [`${SHEETS.heirs}(2)`]: {} }, w.cells));
+  assert.deepEqual(back.map((x) => [x.key, x.name, x.share]).slice(7), [['h8', '甲野子7', '1/18'], ['h9', '甲野子8', '1/18'], ['h10', '甲野子9', '1/18']]);
+});
+
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);
 if (fs.existsSync(TEMPLATE)) {
+  await t('実物の共通書式：相続人が8人を超えると相続等一覧表を複製し、読み直せる', async () => {
+    const s = manyHeirs(), v = run(s);
+    const w = buildWrites(s, v, { side: 'plaintiff', override: true, writeCase: true });
+    const out = await fillWorkbook(JSZip, fs.readFileSync(TEMPLATE), w.cells);
+    const zip = await JSZip.loadAsync(out);
+    const wb = await zip.file('xl/workbook.xml').async('string');
+    assert.match(wb, /<sheet name="相続等一覧表（死亡事案で使用）" [^>]*\/><sheet name="相続等一覧表（死亡事案で使用）\(2\)" /);
+    assert.match(wb, /<definedName name="_xlnm.Print_Area" localSheetId="4">'相続等一覧表（死亡事案で使用）\(2\)'!\$D\$15:\$S\$70<\/definedName>/);
+    assert.match(await zip.file('[Content_Types].xml').async('string'), /worksheets\/sheet6\.xml/);
+    const sheets = await readSheets(JSZip, out, READ_SHEETS);
+    assert.equal(readKyotsu(sheets).heirs.length, 10);
+    // 複製しても、もう一度書き出せる（複製のあるファイルに書き足す）
+    const again = await fillWorkbook(JSZip, out, w.cells);
+    assert.equal(((await (await JSZip.loadAsync(again)).file('xl/workbook.xml').async('string')).match(/相続等一覧表（死亡事案で使用）\(2\)" sheetId/g) || []).length, 1);
+  });
   await t('実物の共通書式に書き込める（tests/local/kyotsu.xlsx）', async () => {
     const s = ex(), v = run(s);
     const w = buildWrites(s, v, { side: 'plaintiff', override: true, remarks: true, writeCase: true, today: '2026-12-02' });

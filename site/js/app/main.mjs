@@ -4,7 +4,7 @@ import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
-import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
+import { buildWrites, SIDES, SHEETS, READ_SHEETS, checkTemplate } from './kyotsu.mjs';
 import { propertyShubunText } from './model.mjs';
 import { readSouzokufig, decedentCandidates, heirsFromSouzokufig, shareCheck, parseShare, shareText, HEIR_MAX, RELATIONS, deathActive, hasOwnSolatium } from './heirs.mjs';
 import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, propertyInUse, PROP_KINDS } from './property.mjs';
@@ -372,7 +372,7 @@ function secDeath() {
     ], { max: HEIR_MAX, add: '相続人を足す' })}
     <datalist id="relations">${RELATIONS.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
     ${chk && !chk.ok ? `<p class="msg warn">${esc(chk.message)}</p>` : ''}
-    <p class="hint">相続分は「1/2」のような分数で入れます（相続人は${HEIR_MAX}人まで。共通書式の相続等一覧表の列の数）。遺族固有の慰謝料（民法711条）があるときは、共通書式の責任原因の根拠に民法711条を加えます。遺族年金・労災の遺族補償給付は、既払金の「受取人」で受給権者を選ぶと、その人が相続した逸失利益からだけ控除します（${caseLink('H05-03-24')}）。物損は、被相続人の物損の請求額を相続分で分けます。</p>` : ''}
+    <p class="hint">相続分は「1/2」のような分数で入れます（相続人は${HEIR_MAX}人まで。共通書式の相続等一覧表は8人分なので、9人目以降は相続等一覧表を複製したシートに8人ずつ書きます）。遺族固有の慰謝料（民法711条）があるときは、共通書式の責任原因の根拠に民法711条を加えます。遺族年金・労災の遺族補償給付は、既払金の「受取人」で受給権者を選ぶと、その人が相続した逸失利益からだけ控除します（${caseLink('H05-03-24')}）。物損は、被相続人の物損の請求額を相続分で分けます。</p>` : ''}
   </section>`;
 }
 function applySouzoku(decId) {
@@ -386,7 +386,7 @@ function applySouzoku(decId) {
   state.death.source = 'souzokufig';
   for (const p of state.payments) p.heir = '';
   const warnings = [...r.warnings];
-  if (r.heirs.length > HEIR_MAX) warnings.push(`取得する人が${r.heirs.length}人いますが、共通書式の相続等一覧表の列は${HEIR_MAX}人分なので、${HEIR_MAX}人目までを取り込みました。`);
+  if (r.heirs.length > HEIR_MAX) warnings.push(`取得する人が${r.heirs.length}人いますが、${HEIR_MAX}人目までを取り込みました。`);
   szInfo = { title: `亡${r.decedentName}の相続について、${state.death.heirs.length}人を取り込みました（具体的事情を考慮した割合）。既払金の受取人は選び直してください。`, warnings, used: r.used };
   renderForm(); renderResult();
 }
@@ -1136,7 +1136,7 @@ async function onTemplateFile(f, slot) {
       exportTarget = filled ? exportTarget : 'new';
     } else {
       filled = { name: f.name, buf };
-      const sheets = await readSheets(window.JSZip, buf, Object.values(SHEETS));
+      const sheets = await readSheets(window.JSZip, buf, READ_SHEETS);
       opp = { ...readKyotsu(sheets), sheets };
       if (opp.caseHasData && state.kyotsu.writeCase) state.kyotsu.writeCase = false;
       exportTarget = 'append';

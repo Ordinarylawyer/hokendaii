@@ -5,9 +5,14 @@ import { positionText } from './model.mjs';
 import { computeDetail, mergeDamages, MAX, gradeText, adoptedGrade } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
 import { propertyOf, propertyInUse, insuranceNote, PROP_ROWS, ADDBACK_LABEL } from './property.mjs';
-import { deathActive, hasOwnSolatium, parseShare, HEIR_MAX } from './heirs.mjs';
+import { deathActive, hasOwnSolatium, parseShare, HEIR_MAX, HEIR_PER_SHEET } from './heirs.mjs';
 
 export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表', heirs: '相続等一覧表（死亡事案で使用）' };
+// 相続等一覧表は相続人8人分。9人目以降は、相続等一覧表を複製した「相続等一覧表（死亡事案で使用）(2)」…に8人ずつ書く
+export const heirSheetName = (n) => (n <= 1 ? SHEETS.heirs : `${SHEETS.heirs}(${n})`);
+export const HEIR_SHEETS = Array.from({ length: Math.ceil(HEIR_MAX / HEIR_PER_SHEET) }, (_, i) => heirSheetName(i + 1));
+// 読み込むシート（相続等一覧表の複製を含む）
+export const READ_SHEETS = [...Object.values(SHEETS), ...HEIR_SHEETS.slice(1)];
 
 // 書き込む列（損害額一覧表・治療費等集計表の、主張・試算ごとの列）
 export const SIDES = {
@@ -384,7 +389,7 @@ export function buildWrites(state, view, opts) {
   // ---- 相続等一覧表（死亡事案。原告側の欄だけ） ----
   if (deathActive(state) && view.death) {
     if (opts.side !== 'plaintiff') notes.push('相続等一覧表は、原告側の欄だけに書き込みます（この書式に被告側・試算の金額の欄はありません）。');
-    else writeHeirs(state, view, opts, (cell, value) => put(SHEETS.heirs, cell, value), notes);
+    else writeHeirs(state, view, opts, (sheet, cell, value) => { (out[sheet] = out[sheet] || []).push({ cell, value }); }, notes);
   }
   return { cells: out, notes };
 }
@@ -406,58 +411,64 @@ export async function checkTemplate(JSZip, data) {
 // 相続等一覧表：相続人（E〜G 列の 5〜12 行）、相続人ごとの列（F〜M）に、相続額・固有の損害・その相続人だけの給付・弁護士費用
 //   相続人ごとに計算し直した残元本と一致するように、相続額（23 行）は「残元本 − 固有の損害（素因減額・過失相殺の後）＋ その相続人だけの給付の控除額」を書く
 const HEIR_COLS = ['F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
-function writeHeirs(state, view, opts, H, notes) {
-  const Note = (cell, text) => { if (opts.remarks !== false) H(cell, text); };
+function writeHeirs(state, view, opts, put, notes) {
   const b = state.basic;
   const pre = Number(String(b.predispositionPercent || '').replace(/[^\d.]/g, '')) / 100 || 0;
   const neg = Number(String(b.negligencePercent || '').replace(/[^\d.]/g, '')) / 100 || 0;
   const amt = (v) => { const n = num(v); return n === null ? 0 : Math.round(n); };
-  const list = view.death.heirs.slice(0, HEIR_MAX);
-  if (view.death.heirs.length > HEIR_MAX) notes.push(`相続人が${HEIR_MAX}人を超えるので、${HEIR_MAX}人目までを相続等一覧表に書き込みました。`);
+  const all = view.death.heirs.slice(0, HEIR_MAX);
   // その相続人だけが受けた社会保険の給付の種類（38〜41 行）
   const specTypes = [...new Set(state.payments.filter((p) => p.heir && BENEFITS[p.type]?.social).map((p) => p.type))].slice(0, 4);
-  if (pre) H('F30', pre);
-  H('F33', neg);
-  const own = list.map(({ heir }) => amt(heir.own) + amt(heir.ownOther));
-  if (own.some(Boolean)) {
-    H('E24', '固有の慰謝料（民法711条）');
-    if (list.some(({ heir }) => amt(heir.ownOther))) {
-      H('E25', 'その他の固有の損害');
-      Note('P25', list.filter(({ heir }) => amt(heir.ownOther)).map(({ heir }) => `${heir.name}：${heir.ownOtherLabel || '固有の損害'}`).join('、'));
+  const pages = Math.ceil(all.length / HEIR_PER_SHEET);
+  for (let pg = 0; pg < pages; pg++) {
+    const sheet = heirSheetName(pg + 1);
+    const H = (cell, value) => put(sheet, cell, value);
+    const Note = (cell, text) => { if (opts.remarks !== false) H(cell, text); };
+    const list = all.slice(pg * HEIR_PER_SHEET, (pg + 1) * HEIR_PER_SHEET);
+    if (pre) H('F30', pre);
+    H('F33', neg);
+    if (list.some(({ heir }) => amt(heir.own) + amt(heir.ownOther))) {
+      H('E24', '固有の慰謝料（民法711条）');
+      if (list.some(({ heir }) => amt(heir.ownOther))) {
+        H('E25', 'その他の固有の損害');
+        Note('P25', list.filter(({ heir }) => amt(heir.ownOther)).map(({ heir }) => `${heir.name}：${heir.ownOtherLabel || '固有の損害'}`).join('、'));
+      }
+      Note('P24', '近親者固有の慰謝料（民法711条）');
     }
-    Note('P24', '近親者固有の慰謝料（民法711条）');
-  }
-  specTypes.forEach((t, i) => H(`E${38 + i}`, BENEFITS[t].label));
-  if (specTypes.some((t) => ['pension', 'rosai_izoku'].includes(t))) Note('P38', '受給権者の分だけを、受給権者が相続した逸失利益の額を限度に控除（最大判平成5年3月24日・民集47巻4号3039頁）');
-  list.forEach(({ heir, state: hs, view: hv, property }, i) => {
-    const c = HEIR_COLS[i];
-    H(`E${5 + i}`, heir.name);
-    if (heir.relation) H(`F${5 + i}`, heir.relation);
-    const f = parseShare(heir.share);
-    if (f) H(`G${5 + i}`, f.n / f.d);
-    // 物損の相続額（53 行）：被相続人の物損の合計（損害額一覧表の物的損害の合計）× 相続分
-    if (property) H(`${c}53`, property);
-    if (!hv?.ok) return;
-    const r = hv.r;
-    // 固有の損害（共通書式の式どおり：素因減額・過失相殺は円未満切り捨て）
-    const o1 = amt(heir.own), o2 = amt(heir.ownOther);
-    if (o1) H(`${c}24`, o1);
-    if (o2) H(`${c}25`, o2);
-    const ownSum = o1 + o2;
-    const afterPre = ownSum - Math.floor(ownSum * pre + 1e-9);
-    const ownAfter = afterPre - Math.floor(afterPre * neg + 1e-9);
-    // その相続人だけが受けた給付の控除額
-    const specIdx = new Set(hs.payments.map((p, k) => (p._share ? -1 : k)).filter((k) => k >= 0));
-    let specTotal = 0;
-    specTypes.forEach((t, k) => {
-      const used = r.subrogation.filter((x) => x.type === t && specIdx.has(x.index)).reduce((sum, x) => sum + x.amount, 0);
-      if (used) H(`${c}${38 + k}`, -used);
-      specTotal += used;
+    specTypes.forEach((t, i) => H(`E${38 + i}`, BENEFITS[t].label));
+    if (specTypes.some((t) => ['pension', 'rosai_izoku'].includes(t))) Note('P38', '受給権者の分だけを、受給権者が相続した逸失利益の額を限度に控除（最大判平成5年3月24日・民集47巻4号3039頁）');
+    list.forEach(({ heir, state: hs, view: hv, property }, i) => {
+      const c = HEIR_COLS[i];
+      H(`E${5 + i}`, heir.name);
+      if (heir.relation) H(`F${5 + i}`, heir.relation);
+      const f = parseShare(heir.share);
+      if (f) H(`G${5 + i}`, f.n / f.d);
+      // 物損の相続額（53 行）：被相続人の物損の合計（損害額一覧表の物的損害の合計）× 相続分
+      if (property) H(`${c}53`, property);
+      if (!hv?.ok) return;
+      const r = hv.r;
+      // 固有の損害（共通書式の式どおり：素因減額・過失相殺は円未満切り捨て）
+      const o1 = amt(heir.own), o2 = amt(heir.ownOther);
+      if (o1) H(`${c}24`, o1);
+      if (o2) H(`${c}25`, o2);
+      const ownSum = o1 + o2;
+      const afterPre = ownSum - Math.floor(ownSum * pre + 1e-9);
+      const ownAfter = afterPre - Math.floor(afterPre * neg + 1e-9);
+      // その相続人だけが受けた給付の控除額
+      const specIdx = new Set(hs.payments.map((p, k) => (p._share ? -1 : k)).filter((k) => k >= 0));
+      let specTotal = 0;
+      specTypes.forEach((t, k) => {
+        const used = r.subrogation.filter((x) => x.type === t && specIdx.has(x.index)).reduce((sum, x) => sum + x.amount, 0);
+        if (used) H(`${c}${38 + k}`, -used);
+        specTotal += used;
+      });
+      H(`${c}23`, r.principal - ownAfter + specTotal);
+      if (r.attorney) H(`${c}44`, r.attorney);
     });
-    H(`${c}23`, r.principal - ownAfter + specTotal);
-    if (r.attorney) H(`${c}44`, r.attorney);
-  });
-  if (view.death.propertyTotal) Note('P53', '被相続人の物損の合計（控除後と弁護士費用の合計）× 相続分（円未満切り捨て）');
-  Note('P23', '被相続人の損害と、受取人を定めない既払金を、相続分で費目ごとに按分（円未満切り捨て）し、相続人ごとに素因減額・過失相殺・既払金の充当をした後の元本（固有の損害とその相続人だけの給付を除いた分）');
-  notes.push(`相続等一覧表に、相続人${list.length}人の相続分・相続額・固有の損害${specTypes.length ? '・その相続人だけの給付' : ''}・弁護士費用を書き込みました${view.death.propertyTotal ? '（物損は被相続人の物損の合計を相続分で分けた相続額）' : ''}。人損の相続額は、相続人ごとに計算し直した額で、共通書式の式（被相続人の合計 × 相続分）の代わりに値を書いています。`);
+    if (view.death.propertyTotal) Note('P53', '被相続人の物損の合計（控除後と弁護士費用の合計）× 相続分（円未満切り捨て）');
+    Note('P23', '被相続人の損害と、受取人を定めない既払金を、相続分で費目ごとに按分（円未満切り捨て）し、相続人ごとに素因減額・過失相殺・既払金の充当をした後の元本（固有の損害とその相続人だけの給付を除いた分）');
+    if (pages > 1) Note('P16', `相続人${all.length}人のうち${pg * HEIR_PER_SHEET + 1}人目から${pg * HEIR_PER_SHEET + list.length}人目（${pg + 1}枚目／全${pages}枚）`);
+  }
+  notes.push(`相続等一覧表に、相続人${all.length}人の相続分・相続額・固有の損害${specTypes.length ? '・その相続人だけの給付' : ''}・弁護士費用を書き込みました${view.death.propertyTotal ? '（物損は被相続人の物損の合計を相続分で分けた相続額）' : ''}。人損の相続額は、相続人ごとに計算し直した額で、共通書式の式（被相続人の合計 × 相続分）の代わりに値を書いています。${pages > 1 ? `相続人が${HEIR_PER_SHEET}人を超えるので、相続等一覧表を複製したシート（${HEIR_SHEETS.slice(1, pages).join('、')}）に${HEIR_PER_SHEET}人ずつ書いています。` : ''}`);
+  if (view.death.heirs.length > HEIR_MAX) notes.push(`相続人が${HEIR_MAX}人を超えるので、${HEIR_MAX}人目までを書き込みました。`);
 }
