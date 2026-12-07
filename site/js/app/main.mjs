@@ -5,6 +5,7 @@ import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
+import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, hasProperty } from './property.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
 import { fillWorkbook, buildWorkbook, readSheets } from './xlsx.mjs';
@@ -12,7 +13,7 @@ import { buildListSheets } from './sheet.mjs';
 import { listHtml } from './listview.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
-import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
+import { propertyWaterfall, propertyInsuranceChart, esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
 
 const REPO = 'https://github.com/Ordinarylawyer/hokendaii';
 let state = emptyState();
@@ -110,7 +111,7 @@ function renderForm() {
   const nav = `<nav class="tabs" role="tablist" aria-label="画面">${SCREENS.map(([k, l]) => `<button type="button" role="tab" data-act="screen" data-screen="${k}" aria-selected="${k === screen}">${esc(l)}</button>`).join('')}</nav>`;
   const body = screen === 'main'
     ? secExample() + secBasic() + secDamages() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
-    : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secKyotsu();
+    : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secProperty() + secKyotsu();
   $('#form').innerHTML = nav + body;
   updateCalc();
 }
@@ -118,7 +119,7 @@ function renderForm() {
 function secExample() {
   return `<section class="card">
     <h2>設例・メモ</h2>
-    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
+    <label>設例を開く<select data-act="example">${opt('', '選んでください', '')}${[['common', 'よくある事例（架空）'], ['pre', '素因減額と過失相殺がある事例（架空）'], ['kyotsu', '共通書式に沿って入力する事例（架空）'], ['property', '物損・人損と物損の事例（架空）'], ['case', '判例の再現']].map(([g, gl]) => `<optgroup label="${gl}">${EXAMPLES.filter((e) => e.group === g).map((e) => opt(e.id, e.title, '')).join('')}</optgroup>`).join('')}</select></label>
     <label>見出し（メモ。名前等を消した JSON では消えます）<input data-path="meta.title" value="${esc(state.meta.title)}"></label>
     <label>メモ<textarea data-path="meta.memo" rows="2">${esc(state.meta.memo)}</textarea></label>
     <p class="hint">損害を共通書式（裁判所公表）の項目どおりに入れるとき、共通書式の Excel に書き出すときは、上の「共通書式に沿った入力・書き出し」の画面を使います。</p>
@@ -336,7 +337,7 @@ function secDamages() {
     ${d.enabled ? `<h3 class="sub">計算に使う損害</h3>
     ${used.length ? `<table class="list"><thead><tr><th>費目</th><th>内訳</th><th>入力元</th><th>金額</th></tr></thead><tbody>${used.map((x) => `<tr><td>${esc(GROUPS[x.group])}</td><td>${esc(x.label)}</td><td class="sm">${esc(x.src)}</td><td class="num">${yen(num(x.amount))}</td></tr>`).join('')}<tr class="total"><th colspan="3">合計</th><td class="num">${yen(used.reduce((t, x) => t + num(x.amount), 0))}</td></tr></tbody></table>` : '<p class="hint">まだ入力がありません。</p>'}
     <p><button type="button" class="btn light2" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>` : ''}
-    <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は扱いません。</p>
+    <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は「共通書式に沿った入力・書き出し」の画面の「物損」で入れます。</p>
   </section>`;
 }
 
@@ -440,7 +441,7 @@ function secDetailDamages() {
   const dailyRow = (key, label) => `<tr><th>${esc(label)}${stdBtn(key)}</th><td class="n"><span class="inl">${numIn(`detail.${key}.daily`, `${label}の日額`, ' placeholder="日額"')}×${numIn(`detail.${key}.days`, `${label}の日数`, ' placeholder="入院日数"')}</span>${calc(key)}</td><td>${inp(`detail.${key}.reason`, ' aria-label="理由等" placeholder="空欄なら「日額×日数」"')}</td><td class="w5">${inp(`detail.${key}.evidence`, ' aria-label="証拠"')}</td></tr>`;
   return `<section class="card" id="k-active">
     <h2>積極損害</h2>
-    <p class="hint">損害額の合計 ${calc('detail.total')}（弁護士費用は「計算」の画面で計算します。物損は扱いません）。</p>
+    <p class="hint">損害額の合計 ${calc('detail.total')}（弁護士費用は「計算」の画面で計算します。物損は下の「物損」で入れます）。</p>
     <div class="scroll"><table class="rows grid fixed"><thead><tr><th>項目</th><th>金額</th><th>理由等</th><th>証拠</th></tr></thead><tbody>
       <tr><th>治療費・文書料</th><td class="n">${calc('item.bills')}</td><td colspan="2" class="sm">上の「治療費・文書料」の合計</td></tr>
       ${one('brace', '装具・器具等購入費', numIn('detail.brace.amount', '装具・器具等購入費'))}
@@ -604,10 +605,98 @@ function secKyotsuTop() {
   return `<section class="card">
     <h2>共通書式に沿った入力・書き出し</h2>
     <p class="hint">裁判所が公表している共通書式（交通事故訴訟の「事案の概要」「損害額一覧表」「治療費等集計表」）と同じ項目で入れ、共通書式の Excel に書き出します。事故日・過失割合・素因減額・既払金・論点の案は「計算」の画面で入れます。</p>
-    <nav class="jump"><a href="#k-case">事案の概要</a><a href="#k-bills">治療費等</a><a href="#k-active">積極損害</a><a href="#k-passive">休業損害・逸失利益</a><a href="#k-solatium">慰謝料</a><a href="#k-export">一覧表・共通書式の保存</a></nav>
+    <nav class="jump"><a href="#k-case">事案の概要</a><a href="#k-bills">治療費等</a><a href="#k-active">積極損害</a><a href="#k-passive">休業損害・逸失利益</a><a href="#k-solatium">慰謝料</a><a href="#k-property">物損</a><a href="#k-export">一覧表・共通書式の保存</a></nav>
     ${opp ? secOppSummary() : ''}
     ${on ? '<p class="msg ok">ここで入れた損害を計算に使っています。ここに入力がない費目は、「計算」の画面の「費目ごとの金額」を使います。</p>' : '<div class="msg warn">ここで入れた損害は、まだ計算に使っていません（計算は「計算」の画面の「費目ごとの金額」によっています）。<p><button type="button" class="btn" data-act="useDetail">ここで入れた損害を計算に使う</button></p></div>'}
   </section>`;
+}
+
+// ---------- 物損（共通書式の物的損害の欄） ----------
+function secProperty() {
+  const pr = state.property, u13 = state.options.U13 || 'A';
+  const pc = propertyOf(state);
+  const u = issueOf('U13');
+  // 車両保険の対象の印（印を付け外ししていなければ U13 の案による）
+  const cover = (path, key) => {
+    const flag = getPath(path);
+    const on = flag === 'yes' ? true : flag === 'no' ? false : defaultCover(key, u13);
+    return `<label class="check inline" title="${flag ? '手で変えた印' : `論点 U13 案${u13}による`}"><input type="checkbox" data-path="${path}" data-cover="1" data-rerender="1"${on ? ' checked' : ''}> 対象${flag ? '' : '<span class="sm">（案）</span>'}</label>`;
+  };
+  const tx = (path, ph = '') => inp(path, ` aria-label="理由等"${ph ? ` placeholder="${esc(ph)}"` : ''}`);
+  const ev = (path) => inp(path, ' aria-label="証拠"');
+  const row = (label, amountHtml, base, key, ph = '') => `<tr><th>${label}</th><td class="n">${amountHtml}</td><td>${tx(`property.${base}.reason`, ph)}</td><td class="w5">${ev(`property.${base}.evidence`)}</td><td>${cover(`property.${base}.cover`, key)}</td></tr>`;
+  const dt = (base, label) => `<span class="inl">${numIn(`property.${base}.daily`, `${label}の日額`, ' placeholder="日額"')}×${numIn(`property.${base}.days`, `${label}の日数`, ' placeholder="日数"')}</span>${calc(`prop.${base}`)}`;
+  const negBase = state.basic.negligencePercent || '0';
+  const tl = pr.totalLoss;
+  return `<section class="card" id="k-property">
+    <h2>物損</h2>
+    <p class="hint">共通書式の「損害額一覧表」の物的損害の欄（76〜105 行）に書き出します。人身損害とは別に計算します（遅延損害金・充当の計算はしません）。</p>
+    <div class="grid2">
+      <label>過失割合（%。物損）<input data-path="property.negligencePercent" inputmode="decimal" value="${esc(pr.negligencePercent)}" placeholder="空欄なら「計算」の画面の過失割合（${esc(negBase)}%）"></label>
+    </div>
+    <h3 class="sub">経済的全損</h3>
+    <div class="grid2">
+      <label>判定${sel('property.totalLoss.mode', Object.entries(TOTAL_LOSS_MODES), '経済的全損の判定', ' data-rerender="1"')}</label>
+      <label>車両時価額（円）${numIn('property.totalLoss.market', '車両時価額', ' data-rerender="1"')}</label>
+      <label>買替諸費用（円。登録手続関係費等）${numIn('property.totalLoss.buyCost', '買替諸費用', ' data-rerender="1"')}</label>
+      <label>事故車の売却代金（円。空欄可）${numIn('property.totalLoss.salvage', '事故車の売却代金')}</label>
+    </div>
+    <p class="hint wrap">${calc('prop.judge')}</p>
+    <h3 class="sub">損害</h3>
+    <div class="scroll"><table class="rows grid fixed"><thead><tr><th>項目</th><th>金額</th><th>理由等</th><th>証拠</th><th>車両保険</th></tr></thead><tbody>
+      ${row('車両修理費', `${numIn('property.repair.amount', '車両修理費', ' data-rerender="1"')}${calc('prop.repair')}`, 'repair', 'repair')}
+      ${pc.judge.totalLoss ? `<tr><th>買換差額</th><td class="n">${calc('prop.totalLoss')}</td><td>${tx('property.totalLoss.reason', '空欄なら「車両時価額−売却代金」')}</td><td class="w5">${ev('property.totalLoss.evidence')}</td><td>${cover('property.totalLoss.cover', 'totalLoss')}</td></tr>
+      <tr><th>登録手続関係費</th><td class="n">${calc('prop.buyCost')}</td><td class="sm" colspan="2">上の買替諸費用</td><td>${cover('property.totalLoss.buyCover', 'buyCost')}</td></tr>` : ''}
+      ${row('レッカー費用', numIn('property.tow.amount', 'レッカー費用'), 'tow', 'tow')}
+      ${row('代車費用', dt('rental', '代車費用'), 'rental', 'rental', '空欄なら「日額×日数」')}
+      ${row('評価損', `<span class="inl">修理費×${numIn('property.hyoka.percent', '評価損の割合', ' placeholder="%"')}%</span> または ${numIn('property.hyoka.amount', '評価損の金額', ' placeholder="金額"')}${calc('prop.hyoka')}`, 'hyoka', 'hyoka', '空欄なら「修理費×割合」')}
+      ${row('休車損', dt('kyusha', '休車損'), 'kyusha', 'kyusha', '空欄なら「日額×日数」')}
+    </tbody></table></div>
+    <h4 class="sub2">その他（自由に入れる）</h4>
+    ${rowsTable('property.extra', [
+      { key: 'label', label: '項目' }, { key: 'amount', label: '金額', type: 'num' }, { key: 'reason', label: '理由等' }, { key: 'evidence', label: '証拠', w: 5 },
+    ], { max: PROP_FREE_ROWS, add: '行を足す' })}
+    ${pr.extra.length ? `<p class="hint">その他の行の車両保険の対象：${pr.extra.map((x, i) => `${esc(x.label || `行${i + 1}`)} ${cover(`property.extra.${i}.cover`, 'extra')}`).join('　')}</p>` : ''}
+    <p class="hint">車両修理費・レッカー費用・代車費用は共通書式の決まった行（78〜80 行）、買換差額・登録手続関係費・評価損・休車損・その他は空き行（81〜88 行、${PROP_FREE_ROWS} 行まで）に、金額のあるものだけを順に書きます。経済的全損は、修理費が車両時価額と買替諸費用の合計を超えるときです（${caseLink('TC-H29-10-19')}は、時価額と買替諸費用の合計を車両損害としています）。</p>
+    <h3 class="sub">車両保険金（自分の車両保険から受けたもの）</h3>
+    <div class="grid2">
+      <label>保険金の支払額（円）${numIn('property.insurance.paid', '車両保険金の支払額', ' data-rerender="1"')}</label>
+      <label>免責額（円。記載用）${numIn('property.insurance.deductible', '免責額')}</label>
+      <label>証拠<input data-path="property.insurance.evidence" value="${esc(pr.insurance.evidence)}"></label>
+    </div>
+    <details class="issue${pr.insurance.paid ? ' rel' : ''}" data-issue="U13"${pr.insurance.paid ? ' open' : ''}><summary><span class="t">U13 ${esc(u.title)}</span> <span class="cur">案${esc(u13)}：${esc(u.options[u13])}</span></summary>
+      <label>案を選ぶ<select data-path="options.U13" data-rerender="1">${Object.entries(u.options).map(([k2, v2]) => opt(k2, `案${k2}：${v2}${k2 === u.default ? '（初期値）' : ''}`, u13)).join('')}</select></label>
+      <span class="hint">${esc(u.status)}</span></details>
+    <p class="hint wrap">${calc('prop.insurance')}</p>
+    <p class="hint">車両保険の対象は、上の表の「車両保険」の印で行ごとに付け外しできます（「（案）」は U13 の案による印）。<button type="button" class="btn small light2" data-act="coverReset">印を案のとおりに戻す</button> 免責額は、差額説の計算のなかで、保険金で填補されない部分として被保険者が優先して回収します（保険法25条1項2号・2項）。案A は${caseLink('TC-H29-10-19')}、案B はその上告審の${caseLink('TK-H30-04-25')}の考え方です。</p>
+    <h3 class="sub">相手方の対物賠償保険金など（全額を控除）</h3>
+    ${rowsTable('property.paid', [
+      { key: 'label', label: '項目', ph: '被告の対物賠償保険金' }, { key: 'amount', label: '金額', type: 'num' }, { key: 'date', label: '支払日', type: 'date' }, { key: 'note', label: 'メモ' },
+    ], { max: PROP_PAID_ROWS, add: '既払金を足す' })}
+    <div class="grid2"><label>弁護士費用（物損。円）${numIn('property.attorney', '物損の弁護士費用')}</label></div>
+    <div class="scroll"><table class="list"><tbody>
+      <tr><th>小計</th><td class="n">${calc('prop.subtotal')}</td></tr>
+      <tr><th>過失相殺</th><td class="n">${calc('prop.negligence')}</td></tr>
+      <tr><th>過失相殺後</th><td class="n">${calc('prop.afterNeg')}</td></tr>
+      <tr><th>車両保険金（保険会社が代位する額）</th><td class="n">${calc('prop.subrogation')}</td></tr>
+      <tr><th>相手方の保険金など</th><td class="n">${calc('prop.paid')}</td></tr>
+      <tr><th>控除後</th><td class="n">${calc('prop.deducted')}</td></tr>
+      <tr><th>弁護士費用</th><td class="n">${calc('prop.attorney')}</td></tr>
+      <tr class="total"><th>合計</th><td class="n">${calc('prop.total')}</td></tr>
+    </tbody></table></div>
+    ${oppPropLines()}
+  </section>`;
+}
+// 読み込んだ共通書式の、ほかの欄の物損の主張
+function oppPropLines() {
+  if (!opp) return '';
+  const lines = [];
+  for (const x of oppSides()) {
+    const p = x.prop;
+    if (!p?.hasData) continue;
+    lines.push(`<li><span class="who">${esc(x.label)}</span>${p.rows.map((r) => `${esc(r.label)} ${r.amount === null ? '—' : yen(r.amount)}`).join('、')}${p.negligenceRate ? `、過失 ${pct(p.negligenceRate)}` : ''}${p.insurance ? `、車両保険金（充当額） ${yen(p.insurance)}` : ''}、控除後 <b>${yen(p.afterPay)}</b> <button type="button" class="btn small" data-act="oppImport" data-what="property" data-side="${x.side}">物損を取り込む</button></li>`);
+  }
+  return lines.length ? `<h4 class="sub2">読み込んだ共通書式の物損の主張</h4><ul class="opp">${lines.join('')}</ul>` : '';
 }
 
 // ---------- 読み込んだ共通書式（相手方の主張） ----------
@@ -731,6 +820,11 @@ function importFromOpp(what, side) {
     for (const key of ['tsukisoi', 'carePast', 'careFuture']) d[key] = [];
     for (const key of ['brace', 'hospMisc', 'hospCare', 'kyugyo', 'ippitsu']) d[key] = clone(sd[key]);
     d.enabled = true;
+  } else if (what === 'property') {
+    const pr = state.property;
+    const has = pr.repair.amount || pr.totalLoss.market || pr.insurance.paid || pr.extra.length || pr.paid.length;
+    if (has && !ask(`今の物損の入力を、${src.label}の入力で置き換えます。よろしいですか。`)) return;
+    state.property = clone(src.prop.property);
   } else if (what === 'rates') {
     state.basic.predispositionPercent = src.predisposition ? String(Math.round(src.predisposition * 10000) / 100) : '';
     state.basic.negligencePercent = src.negligence ? String(Math.round(src.negligence * 10000) / 100) : '';
@@ -838,6 +932,24 @@ function calcValues() {
     m[`ip.${i}.coef`] = used && p.coef ? p.coef.toFixed(4) : '';
     m[`ip.${i}.amount`] = p.amount ? yen(p.amount) : '';
   });
+  // 物損
+  const pc = propertyOf(state), j = pc.judge;
+  const rowOf = (key) => pc.rows.find((r) => r.key === key);
+  m['prop.judge'] = j.decided === 'none' ? '車両時価額を入れると、経済的全損かどうかを判定します。'
+    : `${j.totalLoss ? '経済的全損' : '修理費による'}（修理費 ${yen(j.repair)}${j.decided === 'auto' ? ` ${j.totalLoss ? '＞' : '≦'} 車両時価額 ${yen(j.market)}＋買替諸費用 ${yen(j.buyCost)} ＝ ${yen(j.threshold)}` : '。判定を手で選んでいます'}）`;
+  m['prop.repair'] = j.totalLoss && j.repair ? '経済的全損のため計上しない' : '';
+  m['prop.totalLoss'] = rowOf('totalLoss') ? yen(rowOf('totalLoss').amount) : '';
+  m['prop.buyCost'] = rowOf('buyCost') ? yen(rowOf('buyCost').amount) : '—';
+  for (const key of ['rental', 'kyusha', 'hyoka']) { const r = rowOf(key); m[`prop.${key}`] = r && r.amount ? `＝ ${yen(r.amount)}` : ''; }
+  m['prop.subtotal'] = yen(pc.subtotal);
+  m['prop.negligence'] = `${pc.negligence ? `−${yen(pc.negligence)}` : yen(0)}（${pc.ratePercent}%）`;
+  m['prop.afterNeg'] = yen(pc.afterNeg);
+  m['prop.subrogation'] = pc.insurance.paid ? `−${yen(pc.insurance.subrogation)}（支払額 ${yen(pc.insurance.paid)}）` : '—';
+  m['prop.paid'] = pc.paidTotal ? `−${yen(pc.paidTotal)}` : '—';
+  m['prop.deducted'] = yen(pc.deducted);
+  m['prop.attorney'] = pc.attorney ? yen(pc.attorney) : '—';
+  m['prop.total'] = yen(pc.total);
+  m['prop.insurance'] = pc.insurance.paid ? `${insuranceText(pc)}。被保険者が加害者に請求できるのは、対応する損害の過失相殺後の額 ${yen(pc.insurance.coveredAfter)} のうち ${yen(pc.insurance.coveredAfter - pc.insurance.subrogation)} です。${pc.notes.filter((t) => t.includes('車両保険')).join('')}` : '';
   return m;
 }
 function updateCalc() {
@@ -983,6 +1095,31 @@ function syncIssueDetails() {
   }
 }
 
+// 図を並べる（その事例で描けない図は除き、番号を詰める）
+const figures = (list) => `<div class="charts">${list.filter(([, svg]) => svg).map(([cap, svg], i) => `<figure><figcaption>${i + 1} ${esc(cap)}</figcaption>${svg}</figure>`).join('')}</div>`;
+
+// 結果の欄の物損（入力があるとき）
+function propertyResult() {
+  if (!hasProperty(state.property)) return '';
+  const pc = propertyOf(state);
+  const row = (label, n, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th>${esc(label)}</th><td class="num">${n}</td></tr>`;
+  return `<h2 class="part">物損</h2><table class="list"><tbody>
+    ${row('損害額', yen(pc.subtotal))}
+    ${row(`過失相殺後（過失 ${pc.ratePercent}%）`, yen(pc.afterNeg))}
+    ${pc.insurance.paid ? row(`車両保険金 ${yen(pc.insurance.paid)} のうち保険会社が代位する額（U13 案${state.options.U13 || 'A'}）`, `−${yen(pc.insurance.subrogation)}`) : ''}
+    ${pc.paidTotal ? row('相手方の保険金など', `−${yen(pc.paidTotal)}`) : ''}
+    ${row('控除後', yen(pc.deducted))}
+    ${pc.attorney ? row('弁護士費用', yen(pc.attorney)) : ''}
+    ${row('物損の請求額', yen(pc.total), 'total')}
+  </tbody></table>
+  <h3>図</h3>
+  ${figures([
+    ['損害額から請求額まで', propertyWaterfall(pc)],
+    [`車両保険金の充当と代位（裁判基準差額説。対応する損害：${pc.insurance.labels.join('・')}）`, propertyInsuranceChart(pc)],
+  ])}
+  <p class="hint">物損は人身損害と別に計算しています（遅延損害金は計算していません）。入力と内訳は「共通書式に沿った入力・書き出し」の画面の「物損」にあります。${pc.insurance.paid ? `${esc(insuranceText(pc))}。` : ''}</p>`;
+}
+
 function renderResult() {
   syncIssueDetails();
   updateCalc();
@@ -1001,8 +1138,28 @@ function renderResult() {
 
   const typesUsed = [...new Set(input.payments.map((p) => p.type))];
   const caseIds = [...new Set(typesUsed.flatMap((t) => BENEFITS[t]?.cases || []))].sort();
+  // 物損で車両保険金があるときは、代位の範囲（差額説・対応する損害）の裁判例も挙げる
+  if (hasProperty(state.property) && num(state.property.insurance.paid) > 0) for (const id of ['H24-02-20', 'TC-H29-10-19', 'TK-H30-04-25']) if (DATA.cases[id] && !caseIds.includes(id)) caseIds.push(id);
 
+  const hasProp = hasProperty(state.property);
+  const personAny = r.damageTotal > 0 || input.payments.length > 0;
+  const issuesAndRefs = `<h3>論点の一覧（この事例に関係するもの）</h3>
+  ${issueList(v)}
+
+  <h3>根拠</h3>
+  <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}${DATA.cases[id].url ? `（${esc([DATA.cases[id].caseNo, DATA.cases[id].reporter].filter(Boolean).join('・'))}）` : ''}：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
+  <details><summary>条文</summary><ul class="refs">${DATA.statutes.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
+
+  <p class="report noprint"><a class="btn" href="${esc(reportUrl(v))}" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>
+  <a class="btn light2" href="${REPO}/issues/new?template=proposal.yml" target="_blank" rel="noopener noreferrer">改善を提案</a></p>`;
+  // 物損だけの事例（人身損害も既払金もない）は、物損の結果だけを出す
+  if (hasProp && !personAny) {
+    el.innerHTML = `${warn}${propertyResult()}${issuesAndRefs}`;
+    wrapTables(el);
+    return;
+  }
   el.innerHTML = `${warn}
+  ${hasProp ? '<h2 class="part">人損</h2>' : ''}
   <div class="summary">
     <div><span>損害額</span><b>${yen(r.damageTotal)}</b></div>
     ${r.afterPredisposition !== r.damageTotal ? `<div><span>素因減額後</span><b>${yen(r.afterPredisposition)}</b></div>` : ''}
@@ -1020,13 +1177,13 @@ function renderResult() {
   <p class="hint">利率 ${pct(input.rate)}・日数の数え方「${esc(DAYCOUNT[v.opt.dayCount])}」。社会保険給付は元本との間で調整し、不法行為の時に填補されたものとして扱います（最判平成22年9月13日・最大判平成27年3月4日）。</p>
 
   <h3>図</h3>
-  <div class="charts">
-    <figure><figcaption>1 損害額から残元本まで（控除の順序どおり。「減額前」は過失相殺・素因減額の前に控除する給付）</figcaption>${waterfall(v)}</figure>
-    <figure><figcaption>2 費目ごとの埋まり方（費目拘束）</figcaption>${byGroup(v)}</figure>
-    ${(() => { const c = subrogationChart(v); return c ? `<figure><figcaption>3 求償（代位）の内訳</figcaption>${c}</figure>` : ''; })()}
-    ${(() => { const c = capChart(v); return c ? `<figure><figcaption>4 自賠責の枠・支払原資の配分</figcaption>${c}</figure>` : ''; })()}
-    <figure><figcaption>5 元本の残額の推移（点は支払の処理。不法行為時に填補とされる給付は、直近の清算日までさかのぼって元本を減らします）</figcaption>${timeline(v)}</figure>
-  </div>
+  ${figures([
+    ['損害額から残元本まで（控除の順序どおり。「減額前」は過失相殺・素因減額の前に控除する給付）', waterfall(v)],
+    ['費目ごとの埋まり方（費目拘束）', byGroup(v)],
+    ['求償（代位）の内訳', subrogationChart(v)],
+    ['自賠責の枠・支払原資の配分', capChart(v)],
+    ['元本の残額の推移（点は支払の処理。不法行為時に填補とされる給付は、直近の清算日までさかのぼって元本を減らします）', timeline(v)],
+  ])}
 
   <h3>支払ごとの処理</h3>
   ${logTable(v)}
@@ -1038,16 +1195,14 @@ function renderResult() {
   ${recoveryTables(v)}
   ${compareTable(v)}
 
-  <h3>論点の一覧（この事例に関係するもの）</h3>
-  ${issueList(v)}
+  ${propertyResult()}
 
-  <h3>根拠</h3>
-  <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}${DATA.cases[id].url ? `（${esc([DATA.cases[id].caseNo, DATA.cases[id].reporter].filter(Boolean).join('・'))}）` : ''}：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
-  <details><summary>条文</summary><ul class="refs">${DATA.statutes.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
-
-  <p class="report noprint"><a class="btn" href="${esc(reportUrl(v))}" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>
-  <a class="btn light2" href="${REPO}/issues/new?template=proposal.yml" target="_blank" rel="noopener noreferrer">改善を提案</a></p>`;
-  // 狭い画面では表を横にスクロールさせる
+  ${hasProp ? '<h2 class="part">共通</h2>' : ''}
+  ${issuesAndRefs}`;
+  wrapTables(el);
+}
+// 狭い画面では表を横にスクロールさせる
+function wrapTables(el) {
   for (const t of el.querySelectorAll('table.list')) {
     if (t.parentElement.classList.contains('scroll')) continue;
     const w = document.createElement('div'); w.className = 'scroll';
@@ -1224,7 +1379,7 @@ function onInput(e) {
   const el = e.target;
   const path = el.dataset.path;
   if (!path) return;
-  setPath(path, el.type === 'checkbox' ? el.checked : el.dataset.bool ? el.value === 'true' : el.value);
+  setPath(path, el.dataset.cover ? (el.checked ? 'yes' : 'no') : el.type === 'checkbox' ? el.checked : el.dataset.bool ? el.value === 'true' : el.value);
   if (path.startsWith('options.U')) {
     const d = el.closest('details.issue');
     const cur = d && d.querySelector('.cur');
@@ -1256,6 +1411,13 @@ function onClick(e) {
   if (!btn || btn.tagName === 'SELECT') return;
   const act = btn.dataset.act, i = +btn.dataset.i;
   if (act === 'screen') { screen = btn.dataset.screen; renderForm(); renderResult(); window.scrollTo(0, 0); return; }
+  if (act === 'coverReset') {
+    const pr = state.property;
+    for (const k of ['repair', 'totalLoss', 'tow', 'rental', 'hyoka', 'kyusha']) pr[k].cover = '';
+    pr.totalLoss.buyCover = '';
+    pr.extra.forEach((x) => { x.cover = ''; });
+    renderForm(); renderResult(); return;
+  }
   if (act === 'useDetail') { state.detail.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'kyotsuExport') { exportKyotsu(); return; }
   if (act === 'listExport') { exportList(); return; }

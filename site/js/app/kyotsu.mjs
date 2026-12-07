@@ -3,6 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { computeDetail, mergeDamages, MAX, gradeText, adoptedGrade } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
+import { propertyOf, hasProperty, insuranceText, PROP_ROWS } from './property.mjs';
 
 export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表' };
 
@@ -313,6 +314,39 @@ export function buildWrites(state, view, opts) {
   // 弁護士費用
   if (r.attorney) D(`${S.amount}73`, r.attorney);
 
+  // ---- 物的損害（76〜105 行） ----
+  if (hasProperty(state.property)) {
+    const pc = propertyOf(state);
+    const PA = (row, amount, reason, evidence) => {
+      if (amount !== null && amount !== undefined) D(`${S.amount}${row}`, amount);
+      if (reason) D(`${S.reason}${row}`, reason);
+      if (evidence && S.evidence) D(`${S.evidence}${row}`, evidence);
+    };
+    for (const x of pc.rows) {
+      if (!x.row) continue;
+      if (!x.fixed) D(`E${x.row}`, x.label);
+      if (x.fixed && !x.amount && !x.reason) continue;
+      PA(x.row, x.amount, x.reason, x.evidence);
+    }
+    D(`${S.amount}${PROP_ROWS.rate}`, pc.ratePercent / 100);
+    // 車両保険金：理由等の欄（G 列など）は「支払額」、金額の欄は充当額（保険会社が代位する額。負の数）
+    if (pc.insurance.paid) {
+      D(`${S.amount}${PROP_ROWS.insurance}`, -pc.insurance.subrogation);
+      D(`${S.reason}${PROP_ROWS.insurance}`, pc.insurance.paid);
+      if (pc.insurance.evidence && S.evidence) D(`${S.evidence}${PROP_ROWS.insurance}`, pc.insurance.evidence);
+      notes.push(`物損：${insuranceText(pc)}。共通書式の車両保険金の行には、支払額（${S.reasonLabel}の欄）と、充当額として代位の額（${S.label}の金額の欄）を書き込みました（論点 U13 案${state.options.U13 || 'A'}）。`);
+    }
+    pc.paid.slice(0, PROP_ROWS.paidLast - PROP_ROWS.paidFirst + 1).forEach((x, i) => {
+      const row = PROP_ROWS.paidFirst + i;
+      D(`E${row}`, x.label);
+      D(`${S.amount}${row}`, -x.amount);
+      D(`${S.reason}${row}`, x.amount);
+    });
+    if (pc.attorney) D(`${S.amount}${PROP_ROWS.attorney}`, pc.attorney);
+    if (pc.judge.totalLoss) notes.push('物損：経済的全損として、車両修理費に代えて買換差額・登録手続関係費を書き込みました。');
+    notes.push(...pc.notes.map((t) => `物損：${t}`));
+  }
+
   if (opts.override) notes.push(`労災保険金等・人身傷害保険金・自賠責保険金・任意保険金の欄は、共通書式の自動計算・入力に代えて、アプリで選んだ見解による充当額（元本に充てた額）を書き込みました${opts.remarks !== false ? `（その旨を「${S.reasonLabel}」欄に記載）` : ''}。「控除後」の額は、アプリの残元本と同じになります（素因減額・過失相殺の端数の違いを除く）。`);
   if (opts.override && r.interestArrears) notes.push(`充当しきれなかった遅延損害金 ${yen(r.interestArrears)} は、共通書式に欄がないので書き込んでいません。`);
   if (opts.override && r.fixedInterest) notes.push(`元本に充当した額についての確定遅延損害金 ${yen(r.fixedInterest)} は、共通書式に欄がないので書き込んでいません。`);
@@ -326,7 +360,7 @@ export function buildWrites(state, view, opts) {
 // 空でないもの（事件の内容が入ったもの）は、このブラウザに覚えさせない。
 const BLANK_CHECK = {
   [SHEETS.case]: ['I11', 'E12', 'E23', 'I39', 'E40', 'E42', 'E72'],
-  [SHEETS.damages]: ['F8', 'F9', 'F10', 'F12', 'F22', 'F31', 'F39', 'F44', 'F45', 'F56', 'F57', 'F60', 'F73', 'F117', 'F135'],
+  [SHEETS.damages]: ['F8', 'F9', 'F10', 'F12', 'F22', 'F31', 'F39', 'F44', 'F45', 'F56', 'F57', 'F60', 'F73', 'F117', 'F135', 'F78', 'F80', 'F81', 'F94', 'F95'],
   [SHEETS.bills]: ['E8', 'F8', 'G8', 'H8', 'H9', 'D111', 'E111'],
 };
 export async function checkTemplate(JSZip, data) {

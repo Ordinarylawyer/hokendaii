@@ -25,6 +25,8 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
 .card h2 { margin: 0 0 10px; font-size: 17px; color: var(--navy); border-left: 4px solid var(--gold); padding-left: 8px; }
 .result h3 { font-size: 15px; color: var(--navy); margin: 22px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.result h2.part { font-size: 17px; color: #fff; background: var(--navy); margin: 26px 0 10px; padding: 5px 10px; border-radius: 4px; }
+.result #result > h2.part:first-child { margin-top: 4px; }
 .result-col { position: sticky; top: 8px; }
 @media (max-width: 960px) { .result-col { position: static; } }
 label { display: block; font-size: 13px; color: var(--sub); margin: 6px 0; }
@@ -118,6 +120,7 @@ table.rows.grid td.n { text-align: right; white-space: nowrap; }
 .inl { display: flex; gap: 4px; align-items: center; }
 .inl input { width: 6em; min-width: 4em; }
 output.calc { display: inline-block; font-variant-numeric: tabular-nums; color: var(--navy); font-weight: 600; white-space: nowrap; }
+.hint.wrap output.calc { display: inline; white-space: normal; font-weight: 500; }
 tr.unused input, tr.unused select { color: var(--sub); text-decoration: line-through; }
 .tag { display: block; font-size: 11px; color: #8a5a00; margin-top: 2px; }
 label.check.inline { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; margin: 0; font-size: 13px; }

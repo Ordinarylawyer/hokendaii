@@ -1,6 +1,7 @@
 // 画面の設例（site/js/app/examples.mjs）を、画面と同じ手順（model.mjs の run）で計算し、期待値と合うか確かめる
 import assert from 'node:assert/strict';
 import { EXAMPLES } from '../site/js/app/examples.mjs';
+import { propertyOf } from '../site/js/app/property.mjs';
 import { formulaText, orderFlow, waterfall } from '../site/js/app/charts.mjs';
 import { shubunText, plaintiffClaims, run, stateFromExample, anonymize, normalize, relevantIssueIds, emptyState } from '../site/js/app/model.mjs';
 
@@ -19,6 +20,11 @@ for (const ex of EXAMPLES) {
     const exp = ex.expect || FICTIONAL;
     const got = { ...v.r, victimTotal: v.victimTotal, jinshoRange: v.r.jinsho?.subrogationRange };
     for (const [k, val] of Object.entries(exp)) assert.equal(got[k], val, `${k}`);
+    if (ex.expectProperty) {
+      const pc = propertyOf(stateFromExample(ex));
+      const gp = { subtotal: pc.subtotal, afterNeg: pc.afterNeg, subrogation: pc.insurance.subrogation, deducted: pc.deducted, total: pc.total };
+      for (const [k, val] of Object.entries(ex.expectProperty)) assert.equal(gp[k], val, `物損 ${k}`);
+    }
   });
 }
 t('名前等を消した JSON に、名前・メモが残らない', () => {

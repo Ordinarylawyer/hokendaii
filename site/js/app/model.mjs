@@ -5,6 +5,7 @@ import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
+import { emptyProperty, TOTAL_LOSS_MODES, hasProperty } from './property.mjs';
 
 export const VERSION = 1;
 
@@ -24,11 +25,12 @@ export function emptyState() {
       // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）。
       // 自賠責は options.application（初期値は法定充当）
       applicationNini: 'principal_waive',
-      U8: 'A', U11: 'A', U12: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
+      U8: 'A', U11: 'A', U12: 'A', U13: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
     case: emptyCase(),
     detail: emptyDetail(),
+    property: emptyProperty(),   // 物損（共通書式の物的損害の欄）
     kyotsu: { side: 'plaintiff', override: true, remarks: true, writeCase: true },
   };
 }
@@ -92,7 +94,8 @@ export function validate(state) {
     if (b[k] !== '' && !(n >= 0 && n < 100)) errors.push(`${label}は 0 以上 100 未満の % で入れてください。`);
   }
   const ds = damagesOf(state).filter((d) => amount(d.amount) > 0);
-  if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
+  if (!ds.length && hasProperty(state.property)) warnings.push('人身損害の入力がないので、人身損害は 0 円として計算しています（物損は「共通書式に沿った入力・書き出し」の画面の「物損」で計算します）。');
+  else if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
   state.payments.forEach((p, i) => {
     if (!amount(p.amount)) return;
     if (!isDate(p.date)) errors.push(`既払金 ${i + 1} の支払日を入れてください。`);
@@ -223,6 +226,7 @@ export function relevantIssueIds(state) {
   if (has('pension') && (neg || pre)) ids.add('U9');
   if (has('rosai_ryoyo')) ids.add('U10');
   if (social || has('jinsho')) ids.add('U11');
+  if (amount(state.property?.insurance?.paid) > 0) ids.add('U13');
   return ids;
 }
 function compareOptions(state, input, rel) {
@@ -308,6 +312,13 @@ export function anonymize(state) {
   const clr = (x) => { if (x) { x.reason = ''; x.evidence = ''; } };
   ['brace', 'hospMisc', 'hospCare', 'kyugyo', 'ippitsu'].forEach((f) => clr(s.detail[f]));
   ['tsukisoi', 'medicalOther', 'carePast', 'careFuture', 'care', 'otherActive', 'otherPassive', 'solatium'].forEach((f) => s.detail[f].forEach(clr));
+  const pr = s.property;
+  if (pr) {
+    ['repair', 'totalLoss', 'tow', 'rental', 'hyoka', 'kyusha'].forEach((f) => clr(pr[f]));
+    pr.extra.forEach((x) => { clr(x); x.label = ''; });
+    pr.paid.forEach((x) => { x.note = ''; });
+    pr.insurance.evidence = '';
+  }
   return s;
 }
 
@@ -332,6 +343,9 @@ export function normalize(obj) {
   }
   s.case = deepNormalize(rawCase, base.case);
   s.detail = deepNormalize(obj.detail, base.detail);
+  s.property = deepNormalize(obj.property, base.property);
+  if (!TOTAL_LOSS_MODES[s.property.totalLoss.mode]) s.property.totalLoss.mode = 'auto';
+  if (!['A', 'B'].includes(s.options.U13)) s.options.U13 = 'A';
   const ok = (c) => c === '' || GRADE_CODES.some(([k]) => k === c);
   for (const q of s.case.sequelae) { if (!ok(q.jibaiCode)) q.jibaiCode = ''; if (!ok(q.claimCode)) q.claimCode = ''; }
   if (s.case.sequelaeGrade !== 'auto' && !ok(s.case.sequelaeGrade)) s.case.sequelaeGrade = '';
@@ -361,6 +375,8 @@ export const ROW_SHAPES = {
   otherActive: { label: '', amount: '', reason: '', evidence: '' },
   otherPassive: { label: '', amount: '', reason: '', evidence: '' },
   solatium: { kind: '', amount: '', reason: '', evidence: '' },
+  extra: { label: '', amount: '', reason: '', evidence: '', cover: '' },   // 物損のその他の損害。cover：車両保険の対象か（''＝U13 の案による、'yes'／'no'）
+  paid: { label: '', amount: '', date: '', note: '' },   // 物損の既払金（相手方の対物賠償保険金など。全額を控除）
   periods: null,
 };
 function deepNormalize(o, base) {
@@ -400,8 +416,11 @@ export function stateFromExample(ex) {
   if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
   s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
   if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };
+  // 物損の入力（項目ごとに、空の入力に重ねる）
+  const ep = ex.property || e.property;
+  if (ep) for (const [k, v] of Object.entries(JSON.parse(JSON.stringify(ep)))) s.property[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...s.property[k], ...v } : v;
   // 架空の設例には、共通書式に沿った入力を付けてある（費目ごとの合計は「費目ごとの金額」と同じ）
-  const extra = EXAMPLE_DETAILS[ex.id];
+  const extra = EXAMPLE_DETAILS[ex.detailFrom || ex.id];
   if (extra) {
     s.case = { ...s.case, ...JSON.parse(JSON.stringify(extra.case || {})) };
     s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
