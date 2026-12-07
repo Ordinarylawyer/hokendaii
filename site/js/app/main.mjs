@@ -5,7 +5,7 @@ import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
-import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, hasProperty } from './property.mjs';
+import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, propertyInUse, PROP_KINDS } from './property.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
 import { fillWorkbook, buildWorkbook, readSheets } from './xlsx.mjs';
@@ -110,7 +110,7 @@ function renderForm() {
   document.querySelector('.layout').classList.toggle('wide', screen === 'kyotsu');
   const nav = `<nav class="tabs" role="tablist" aria-label="画面">${SCREENS.map(([k, l]) => `<button type="button" role="tab" data-act="screen" data-screen="${k}" aria-selected="${k === screen}">${esc(l)}</button>`).join('')}</nav>`;
   const body = screen === 'main'
-    ? secExample() + secBasic() + secDamages() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
+    ? secExample() + secBasic() + secDamages() + secPropertySimple() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
     : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secProperty() + secKyotsu();
   $('#form').innerHTML = nav + body;
   updateCalc();
@@ -323,7 +323,7 @@ function secDamages() {
   const unusedGroups = m ? m.covered : new Set();
   const used = m ? [...m.detail.map((x) => ({ ...x, src: '共通書式に沿った入力' })), ...m.simple.map((x) => ({ ...x, src: '費目ごとの金額' }))] : [];
   return `<section class="card">
-    <h2>損害（費目ごと・裁判基準）</h2>
+    <h2>損害（費目ごと）</h2>
     ${sourceSelect()}
     ${d.enabled ? '<p class="hint">費目ごとに、「共通書式に沿った入力・書き出し」の画面に入力があればそれを使い、なければ下の表の金額を使います。</p>' : ''}
     <table class="rows simple"><thead><tr><th>費目</th><th>内訳のメモ</th><th>金額（円）</th><th></th></tr></thead><tbody>
@@ -337,7 +337,52 @@ function secDamages() {
     ${d.enabled ? `<h3 class="sub">計算に使う損害</h3>
     ${used.length ? `<table class="list"><thead><tr><th>費目</th><th>内訳</th><th>入力元</th><th>金額</th></tr></thead><tbody>${used.map((x) => `<tr><td>${esc(GROUPS[x.group])}</td><td>${esc(x.label)}</td><td class="sm">${esc(x.src)}</td><td class="num">${yen(num(x.amount))}</td></tr>`).join('')}<tr class="total"><th colspan="3">合計</th><td class="num">${yen(used.reduce((t, x) => t + num(x.amount), 0))}</td></tr></tbody></table>` : '<p class="hint">まだ入力がありません。</p>'}
     <p><button type="button" class="btn light2" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>` : ''}
-    <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は「共通書式に沿った入力・書き出し」の画面の「物損」で入れます。</p>
+    <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は下の「物損（費目ごと）」で入れます。</p>
+  </section>`;
+}
+
+// ---------- 物損（費目ごと。「計算」の画面） ----------
+// 人損の「損害（費目ごと）」と同じく、費目ごとに、共通書式に沿った入力（物損の欄）に金額があればそれを、なければこの表の金額を使う
+const propSourceSelect = () => `<label>物損の入れ方<select data-path="property.enabled" data-bool="1" data-rerender="1">${opt('false', '費目ごとの金額だけを使う', String(!!state.property.enabled))}${opt('true', '共通書式に沿った入力を使う（入力のない費目は費目ごとの金額）', String(!!state.property.enabled))}</select></label>`;
+const COVER_OPTS = [['', '案による'], ['yes', '対象'], ['no', '対象外']];
+function u13Details() {
+  const u = issueOf('U13'), u13 = state.options.U13 || 'A', on = num(state.property.insurance.paid) > 0;
+  return `<details class="issue${on ? ' rel' : ''}" data-issue="U13"${on ? ' open' : ''}><summary><span class="t">U13 ${esc(u.title)}</span> <span class="cur">案${esc(u13)}：${esc(u.options[u13])}</span></summary>
+      <label>案を選ぶ<select data-path="options.U13" data-rerender="1">${Object.entries(u.options).map(([k2, v2]) => opt(k2, `案${k2}：${v2}${k2 === u.default ? '（初期値）' : ''}`, u13)).join('')}</select></label>
+      <span class="hint">${esc(u.status)}</span></details>`;
+}
+function secPropertySimple() {
+  const pr = state.property, pc = propertyOf(state);
+  const u13 = state.options.U13 || 'A';
+  const coverNote = (k) => (defaultCover(k, u13) ? '対象' : '対象外');
+  const used = pc.rows.filter((r) => r.amount);
+  return `<section class="card" id="m-property">
+    <h2>物損（費目ごと）</h2>
+    ${propSourceSelect()}
+    ${pr.enabled ? '<p class="hint">費目ごとに、「共通書式に沿った入力・書き出し」の画面の「物損」に入力があればそれを使い、なければ下の表の金額を使います。</p>' : ''}
+    <table class="rows simple"><thead><tr><th>費目</th><th>内訳のメモ</th><th>金額（円）</th><th>車両保険</th><th></th></tr></thead><tbody>
+    ${state.propertyDamages.map((x, i) => `<tr${pc.covered.has(x.kind) ? ' class="unused"' : ''}>
+      <td><select data-path="propertyDamages.${i}.kind" aria-label="費目" data-rerender="1">${Object.entries(PROP_KINDS).map(([k, v]) => opt(k, v, x.kind)).join('')}</select>${pc.covered.has(x.kind) ? '<span class="tag">共通書式の入力を使うため、この行は使いません</span>' : ''}</td>
+      <td><input data-path="propertyDamages.${i}.label" value="${esc(x.label)}" aria-label="内訳のメモ"${x.kind === 'extra' ? ' placeholder="項目名"' : ''}></td>
+      <td><input data-path="propertyDamages.${i}.amount" inputmode="numeric" class="num" value="${esc(x.amount)}" aria-label="金額"></td>
+      <td><select data-path="propertyDamages.${i}.cover" aria-label="車両保険の対象">${COVER_OPTS.map(([k, v]) => opt(k, k ? v : `${v}（${coverNote(x.kind)}）`, x.cover)).join('')}</select></td>
+      <td><button class="x" data-act="delRow" data-list="propertyDamages" data-i="${i}" aria-label="この行を消す">×</button></td></tr>`).join('')}
+    </tbody></table>
+    <button class="btn" data-act="addRow" data-list="propertyDamages">＋ 費目を足す</button>
+    <div class="grid2">
+      <label>過失割合（%。物損）<input data-path="property.negligencePercent" inputmode="decimal" value="${esc(pr.negligencePercent)}" placeholder="空欄なら上の過失割合（${esc(state.basic.negligencePercent || '0')}%）"></label>
+      <label>弁護士費用（物損。円）${numIn('property.attorney', '物損の弁護士費用')}</label>
+      <label>車両保険金の支払額（円。自分の車両保険から）${numIn('property.insurance.paid', '車両保険金の支払額', ' data-rerender="1"')}</label>
+      <label>免責額（円。記載用）${numIn('property.insurance.deductible', '免責額')}</label>
+    </div>
+    ${u13Details()}
+    <h3 class="sub">相手方の対物賠償保険金など（全額を控除）</h3>
+    ${rowsTable('property.paid', [
+      { key: 'label', label: '項目', ph: '被告の対物賠償保険金' }, { key: 'amount', label: '金額', type: 'num' }, { key: 'date', label: '支払日', type: 'date' }, { key: 'note', label: 'メモ' },
+    ], { max: PROP_PAID_ROWS, add: '既払金を足す' })}
+    ${pr.enabled && used.length ? `<h3 class="sub">計算に使う物損</h3><table class="list"><thead><tr><th>費目</th><th>内訳</th><th>入力元</th><th>車両保険</th><th>金額</th></tr></thead><tbody>${used.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.reason)}</td><td class="sm">${r.src === 'simple' ? '費目ごとの金額' : '共通書式に沿った入力'}</td><td class="sm">${r.cover ? '対象' : '—'}</td><td class="num">${yen(r.amount)}</td></tr>`).join('')}<tr class="total"><th colspan="4">合計</th><td class="num">${yen(pc.subtotal)}</td></tr></tbody></table>` : ''}
+    <p class="hint">物損の請求額 ${calc('prop.total')}（控除後 ${calc('prop.deducted')}）。経済的全損の判定（修理費と時価額・買替諸費用の比較）、評価損の割合、代車費用・休車損の日額×日数、共通書式への書き出しは、「共通書式に沿った入力・書き出し」の画面の「物損」で行います。車両保険金は保険法25条（裁判基準差額説）で、保険会社が代位する額を控除します。</p>
+    ${pr.enabled ? '' : '<p><button type="button" class="btn light2" data-act="screen" data-screen="kyotsu">共通書式に沿って物損を入力する →</button></p>'}
   </section>`;
 }
 
@@ -615,7 +660,6 @@ function secKyotsuTop() {
 function secProperty() {
   const pr = state.property, u13 = state.options.U13 || 'A';
   const pc = propertyOf(state);
-  const u = issueOf('U13');
   // 車両保険の対象の印（印を付け外ししていなければ U13 の案による）
   const cover = (path, key) => {
     const flag = getPath(path);
@@ -631,6 +675,7 @@ function secProperty() {
   return `<section class="card" id="k-property">
     <h2>物損</h2>
     <p class="hint">共通書式の「損害額一覧表」の物的損害の欄（76〜105 行）に書き出します。人身損害とは別に計算します（遅延損害金・充当の計算はしません）。</p>
+    ${pr.enabled ? '<p class="msg ok">ここで入れた物損を計算に使っています。ここに入力がない費目は、「計算」の画面の「物損（費目ごと）」を使います。過失割合・車両保険金・既払金・弁護士費用は、「計算」の画面と共通です。</p>' : '<div class="msg warn">ここで入れた物損の損害は、まだ計算に使っていません（計算は「計算」の画面の「物損（費目ごと）」によっています。過失割合・車両保険金・既払金・弁護士費用は共通です）。<p><button type="button" class="btn" data-act="usePropDetail">ここで入れた物損を計算に使う</button></p></div>'}
     <div class="grid2">
       <label>過失割合（%。物損）<input data-path="property.negligencePercent" inputmode="decimal" value="${esc(pr.negligencePercent)}" placeholder="空欄なら「計算」の画面の過失割合（${esc(negBase)}%）"></label>
     </div>
@@ -664,9 +709,7 @@ function secProperty() {
       <label>免責額（円。記載用）${numIn('property.insurance.deductible', '免責額')}</label>
       <label>証拠<input data-path="property.insurance.evidence" value="${esc(pr.insurance.evidence)}"></label>
     </div>
-    <details class="issue${pr.insurance.paid ? ' rel' : ''}" data-issue="U13"${pr.insurance.paid ? ' open' : ''}><summary><span class="t">U13 ${esc(u.title)}</span> <span class="cur">案${esc(u13)}：${esc(u.options[u13])}</span></summary>
-      <label>案を選ぶ<select data-path="options.U13" data-rerender="1">${Object.entries(u.options).map(([k2, v2]) => opt(k2, `案${k2}：${v2}${k2 === u.default ? '（初期値）' : ''}`, u13)).join('')}</select></label>
-      <span class="hint">${esc(u.status)}</span></details>
+    ${u13Details()}
     <p class="hint wrap">${calc('prop.insurance')}</p>
     <p class="hint">車両保険の対象は、上の表の「車両保険」の印で行ごとに付け外しできます（「（案）」は U13 の案による印）。<button type="button" class="btn small light2" data-act="coverReset">印を案のとおりに戻す</button> 免責額は、差額説の計算のなかで、保険金で填補されない部分として被保険者が優先して回収します（保険法25条1項2号・2項）。案A は${caseLink('TC-H29-10-19')}、案B はその上告審の${caseLink('TK-H30-04-25')}の考え方です。</p>
     <h3 class="sub">相手方の対物賠償保険金など（全額を控除）</h3>
@@ -824,7 +867,7 @@ function importFromOpp(what, side) {
     const pr = state.property;
     const has = pr.repair.amount || pr.totalLoss.market || pr.insurance.paid || pr.extra.length || pr.paid.length;
     if (has && !ask(`今の物損の入力を、${src.label}の入力で置き換えます。よろしいですか。`)) return;
-    state.property = clone(src.prop.property);
+    state.property = { ...clone(src.prop.property), enabled: true };
   } else if (what === 'rates') {
     state.basic.predispositionPercent = src.predisposition ? String(Math.round(src.predisposition * 10000) / 100) : '';
     state.basic.negligencePercent = src.negligence ? String(Math.round(src.negligence * 10000) / 100) : '';
@@ -1100,7 +1143,7 @@ const figures = (list) => `<div class="charts">${list.filter(([, svg]) => svg).m
 
 // 結果の欄の物損（入力があるとき）
 function propertyResult() {
-  if (!hasProperty(state.property)) return '';
+  if (!propertyInUse(state)) return '';
   const pc = propertyOf(state);
   const row = (label, n, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th>${esc(label)}</th><td class="num">${n}</td></tr>`;
   return `<h2 class="part">物損</h2><table class="list"><tbody>
@@ -1139,9 +1182,9 @@ function renderResult() {
   const typesUsed = [...new Set(input.payments.map((p) => p.type))];
   const caseIds = [...new Set(typesUsed.flatMap((t) => BENEFITS[t]?.cases || []))].sort();
   // 物損で車両保険金があるときは、代位の範囲（差額説・対応する損害）の裁判例も挙げる
-  if (hasProperty(state.property) && num(state.property.insurance.paid) > 0) for (const id of ['H24-02-20', 'TC-H29-10-19', 'TK-H30-04-25']) if (DATA.cases[id] && !caseIds.includes(id)) caseIds.push(id);
+  if (propertyInUse(state) && num(state.property.insurance.paid) > 0) for (const id of ['H24-02-20', 'TC-H29-10-19', 'TK-H30-04-25']) if (DATA.cases[id] && !caseIds.includes(id)) caseIds.push(id);
 
-  const hasProp = hasProperty(state.property);
+  const hasProp = propertyInUse(state);
   const personAny = r.damageTotal > 0 || input.payments.length > 0;
   const issuesAndRefs = `<h3>論点の一覧（この事例に関係するもの）</h3>
   ${issueList(v)}
@@ -1418,6 +1461,7 @@ function onClick(e) {
     pr.extra.forEach((x) => { x.cover = ''; });
     renderForm(); renderResult(); return;
   }
+  if (act === 'usePropDetail') { state.property.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'useDetail') { state.detail.enabled = true; renderForm(); renderResult(); return; }
   if (act === 'kyotsuExport') { exportKyotsu(); return; }
   if (act === 'listExport') { exportList(); return; }

@@ -1,7 +1,8 @@
 // 物損（経済的全損・評価損・休車損・車両保険金の代位）のテスト
 //   数値は東京地判平成29年10月19日（金判1552号55頁）と、その上告審の東京高判平成30年4月25日（金判1552号51頁）の事案による
 import assert from 'node:assert/strict';
-import { computeProperty, emptyProperty, floorPct, hasProperty } from '../site/js/app/property.mjs';
+import { computeProperty, emptyProperty, floorPct, hasProperty, propertyOf, propertyInUse } from '../site/js/app/property.mjs';
+import { emptyState, normalize } from '../site/js/app/model.mjs';
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  NG  ', name); console.log(e.message); } };
@@ -108,6 +109,38 @@ t('端数と入力の有無', () => {
   assert.equal(hasProperty(emptyProperty()), false);
   const p = emptyProperty(); p.repair.amount = '1';
   assert.equal(hasProperty(p), true);
+});
+
+t('費目ごとの金額と共通書式に沿った入力（費目ごとに、共通書式に沿った入力があればそれを使う）', () => {
+  const s = emptyState();
+  s.basic.negligencePercent = '30';
+  s.propertyDamages = [
+    { kind: 'repair', label: '見積', amount: '878850', cover: '' },
+    { kind: 'kyusha', label: '4日分', amount: '117988', cover: '' },
+    { kind: 'rental', label: '', amount: '50000', cover: 'yes' },
+  ];
+  s.property.insurance.paid = '778850';
+  assert.equal(propertyInUse(s), true);
+  // 費目ごとの金額だけ（案A：修理費と、印を付けた代車費用が対象）
+  let c = propertyOf(s);
+  assert.equal(c.subtotal, 1046838);
+  assert.deepEqual(c.rows.filter((r) => r.amount).map((r) => [r.label, r.row, r.src]), [['車両修理費', 78, 'simple'], ['代車費用', 80, 'simple'], ['休車損', 81, 'simple']]);
+  assert.equal(c.insurance.coveredTotal, 928850);
+  // 共通書式に沿った入力に休車損があれば、そちらを使う（入力を使う設定のときだけ）
+  s.property.kyusha.daily = '30000'; s.property.kyusha.days = '4';
+  assert.equal(propertyOf(s).subtotal, 1046838);
+  s.property.enabled = true;
+  c = propertyOf(s);
+  assert.equal(c.subtotal, 878850 + 50000 + 120000);
+  assert.ok(c.covered.has('kyusha') && !c.covered.has('repair'));
+  // 共通書式に沿った入力で経済的全損なら、費目ごとの修理費は使わない
+  Object.assign(s.property.repair, { amount: '1500000' }); Object.assign(s.property.totalLoss, { market: '400000', buyCost: '50000' });
+  c = propertyOf(s);
+  assert.deepEqual(c.rows.filter((r) => r.amount).map((r) => r.label), ['代車費用', '買換差額', '登録手続関係費', '休車損']);
+  // 保存データ：前の版（物損の入れ方の欄がない）は共通書式に沿った入力を使う
+  assert.equal(normalize({ property: { repair: { amount: '1' } } }).property.enabled, true);
+  assert.equal(normalize({}).property.enabled, false);
+  assert.equal(normalize({ propertyDamages: [{ kind: 'zzz', amount: '5', cover: 'x' }] }).propertyDamages[0].kind, 'extra');
 });
 
 console.log(`property: ${pass} passed, ${fail} failed`);
