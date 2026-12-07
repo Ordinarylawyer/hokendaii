@@ -6,6 +6,7 @@ import { computeDetail, emptyDetail, emptyCase, MAX, migrateSequela } from './de
 import { serialDate } from './xlsx.mjs';
 import { legalRate } from './model.mjs';
 import { BENEFITS } from '../engine/engine.mjs';
+import { emptyProperty, PROP_ROWS } from './property.mjs';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const str = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : String(v).trim());
@@ -272,11 +273,76 @@ export function readSide(sheets, side, kase, accidentDate) {
   const range = (a, b2) => Array.from({ length: b2 - a + 1 }, (_, i) => a + i);
   const hasData = ownNum(SHEETS.damages, S.amount, [...range(7, 49), ...range(56, 73)]) || ownNum(SHEETS.damages, S.amount, [117, 122, 127, 135, 144, 153])
     || ownNum(SHEETS.bills, S.bill, range(8, 104)) || range(7, 73).some((r) => reason(r));
+  const prop = readProperty(sheets, side);
   return {
-    side, label: S.label, hasData, detail: d, rows, subtotal,
+    side, label: S.label, hasData: hasData || prop.hasData, prop, detail: d, rows, subtotal,
     predisposition: isNum(pre) ? pre : 0, negligence: isNum(neg) ? neg : 0, afterPre, afterNeg,
     pays, paysKnown, afterPay, payments, attorney: isNum(attorney) ? attorney : 0, total,
   };
+}
+
+// 物的損害の欄（76〜105 行）を読む。このアプリが書いた理由等（「8,000円×10日」など）からは、日額・日数などに戻す
+export function readProperty(sheets, side) {
+  const S = SIDES[side];
+  const { get, val } = reader(sheets);
+  const D = (ref) => get(SHEETS.damages, ref);
+  const Dv = (ref) => val(SHEETS.damages, ref);
+  const amt = (row) => { const v = D(`${S.amount}${row}`).v; return isNum(v) ? v : null; };
+  const reason = (row) => { const c = D(`${S.reason}${row}`); if (c.formula) return ''; const t = str(c.v); return isBoiler(t) ? '' : t; };
+  const evidence = (row) => (S.evidence ? str(Dv(`${S.evidence}${row}`)) : '');
+  const yenNum = (t) => Number(String(t).replace(/,/g, ''));
+  const p = emptyProperty();
+  const rows = [];
+  const daily = (target, a, why) => {
+    const m = /([\d,]+)円\s*[×x＊*]\s*(\d+)日/.exec(why);
+    if (m && yenNum(m[1]) * Number(m[2]) === a) { target.daily = String(yenNum(m[1])); target.days = m[2]; target.reason = why.replace(m[0], '').replace(/^[。、\s]+|[。、\s]+$/g, ''); } else { target.amount = String(a); target.reason = why; }
+  };
+  for (let r = PROP_ROWS.repair; r <= PROP_ROWS.freeLast; r++) {
+    const a = amt(r), why = reason(r), ev = evidence(r);
+    const label = str(Dv(`E${r}`)) || (r === PROP_ROWS.repair ? '車両修理費' : r === PROP_ROWS.tow ? 'レッカー費用' : r === PROP_ROWS.rental ? '代車費用' : '');
+    if ((a === null || a === 0) && !why) continue;
+    rows.push({ row: r, label, amount: a, reason: why, evidence: ev });
+    if (r === PROP_ROWS.repair) {
+      const tl = /経済的全損のため計上しない（修理費 ([\d,]+)円/.exec(why);
+      if (tl) { p.repair.amount = String(yenNum(tl[1])); p.totalLoss.mode = 'yes'; } else { p.repair.amount = a ? String(a) : ''; p.repair.reason = why; }
+      p.repair.evidence = ev;
+    } else if (r === PROP_ROWS.tow) Object.assign(p.tow, { amount: a ? String(a) : '', reason: why, evidence: ev });
+    else if (r === PROP_ROWS.rental) { daily(p.rental, a || 0, why); p.rental.evidence = ev; }
+    else if (label === '買換差額') {
+      const m = /車両時価額 ([\d,]+)円(?:−売却代金 ([\d,]+)円)?/.exec(why);
+      p.totalLoss.mode = 'yes';
+      if (m) { p.totalLoss.market = String(yenNum(m[1])); p.totalLoss.salvage = m[2] ? String(yenNum(m[2])) : ''; } else { p.totalLoss.market = String(a || 0); p.totalLoss.reason = why; }
+      p.totalLoss.evidence = ev;
+    } else if (label === '登録手続関係費') p.totalLoss.buyCost = String(a || 0);
+    else if (label === '評価損') {
+      const m = /修理費 ([\d,]+)円×([\d.]+)%/.exec(why);
+      if (m && Math.floor(yenNum(m[1]) * Number(m[2]) / 100 + 1e-9) === a) p.hyoka.percent = m[2]; else { p.hyoka.amount = String(a || 0); p.hyoka.reason = why; }
+      p.hyoka.evidence = ev;
+    } else if (label === '休車損') { daily(p.kyusha, a || 0, why); p.kyusha.evidence = ev; }
+    else p.extra.push({ label, amount: a === null ? '' : String(a), reason: why, evidence: ev, cover: '' });
+  }
+  const rate = Dv(`${S.amount}${PROP_ROWS.rate}`);
+  p.negligencePercent = isNum(rate) && rate ? pctStr(rate) : '';
+  const ins = amt(PROP_ROWS.insurance), insPaid = Dv(`${S.reason}${PROP_ROWS.insurance}`);
+  if (isNum(insPaid) && insPaid > 0) p.insurance.paid = String(insPaid);
+  else if (ins) p.insurance.paid = String(-ins);
+  if (S.evidence) p.insurance.evidence = str(Dv(`${S.evidence}${PROP_ROWS.insurance}`));
+  const paid = [];
+  for (let r = PROP_ROWS.paidFirst; r <= PROP_ROWS.paidLast; r++) {
+    const a = amt(r);
+    if (!a) continue;
+    const label = str(Dv(`E${r}`)) || '既払金';
+    paid.push({ row: r, label, amount: a });
+    p.paid.push({ label, amount: String(-a), date: '', note: '' });
+  }
+  const att = amt(PROP_ROWS.attorney);
+  if (att) p.attorney = String(att);
+  const subtotal = rows.reduce((t, x) => t + (x.amount || 0), 0);
+  const negligence = Math.floor(subtotal * (isNum(rate) ? rate : 0) + 1e-9);
+  const afterPay = subtotal - negligence + (ins || 0) + paid.reduce((t, x) => t + x.amount, 0);
+  const ownNum = (rs) => rs.some((r) => { const c = sheets[SHEETS.damages]?.[`${S.amount}${r}`]; return c && !c.f && isNum(c.v) && c.v !== 0; });
+  const hasData = ownNum([...Array.from({ length: PROP_ROWS.freeLast - PROP_ROWS.repair + 1 }, (_, i) => PROP_ROWS.repair + i), PROP_ROWS.insurance, PROP_ROWS.paidFirst, PROP_ROWS.paidFirst + 1, PROP_ROWS.paidFirst + 2, PROP_ROWS.paidLast, PROP_ROWS.attorney]);
+  return { hasData, property: p, rows, subtotal, negligenceRate: isNum(rate) ? rate : 0, negligence, insurance: ins, insurancePaid: isNum(insPaid) ? insPaid : null, paid, afterPay, attorney: att || 0, total: afterPay + (att || 0) };
 }
 
 // 共通書式全体を読む：{ case, accidentDate, caseHasData, sides: { plaintiff: …, … } }

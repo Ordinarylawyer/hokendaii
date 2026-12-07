@@ -8,6 +8,7 @@ import { shubunText, plaintiffClaims, COMPARABLE } from './model.mjs';
 import { shortLabel, formulaText } from './charts.mjs';
 import { pct, wareki } from './format.mjs';
 import { dateSerial } from './xlsx.mjs';
+import { propertyOf, hasProperty, insuranceText } from './property.mjs';
 
 const num = (v) => { const s = String(v ?? '').replace(/[,，\s円]/g, ''); const x = Number(s); return s !== '' && Number.isFinite(x) ? x : 0; };
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
@@ -141,6 +142,23 @@ export function buildListSheets(state, view, opts = {}) {
     rows.push([T('人身傷害保険会社の請求額（主文の形）', 'text'), T(`${ins.text}（${ins.note}遅延損害金の起算日は U11 案${ins.u11}）`, 'text', 5)]);
   }
   rows.push(blank());
+
+  // 物損（人身損害とは別に計算する）
+  if (state.property && hasProperty(state.property)) {
+    const pc = propertyOf(state);
+    const KP = '損害額一覧表（物的損害）・';
+    rows.push(sec('物損'));
+    rows.push(head('区分', '項目', '金額（円）', '計算の内訳・理由', '証拠', '共通書式の対応欄'));
+    pc.rows.filter((x) => x.amount || x.reason).forEach((x, i) => rows.push([T(i === 0 ? '損害' : '', 'text'), T(`${x.label}${x.cover && x.amount && pc.insurance.paid ? '（車両保険の対象）' : ''}`, 'text'), T(x.amount, 'num'), T(x.reason, 'text'), T(x.evidence, 'text'), T(KP + (x.fixed ? x.label : '空き行'), 'note')]));
+    rows.push([T('', 'sec'), T('損害額', 'sec'), T(pc.subtotal, 'numb'), T('', 'sec'), T('', 'sec'), T(`${KP}小計`, 'note')]);
+    rows.push([T('', 'text'), T(`過失相殺（被害者の過失 ${pc.ratePercent}%）後`, 'text'), T(pc.afterNeg, 'num'), T('', 'text'), T('', 'text'), T(`${KP}過失相殺後`, 'note')]);
+    if (pc.insurance.paid) rows.push([T('', 'text'), T('車両保険金（保険会社が代位する額を控除）', 'text'), T(-pc.insurance.subrogation, 'num'), T(`${insuranceText(pc)}（論点 U13 案${state.options.U13 || 'A'}）`, 'text'), T(pc.insurance.evidence, 'text'), T(`${KP}車両保険金`, 'note')]);
+    for (const x of pc.paid) rows.push([T('', 'text'), T(x.label, 'text'), T(-x.amount, 'num'), T(x.date ? `${wareki(x.date)} 支払` : '', 'text'), T('', 'text'), T(`${KP}損害の填補等`, 'note')]);
+    rows.push([T('', 'text'), T('控除後', 'text'), T(pc.deducted, 'num'), T('', 'text'), T('', 'text'), T(`${KP}控除後`, 'note')]);
+    if (pc.attorney) rows.push([T('', 'text'), T('弁護士費用', 'text'), T(pc.attorney, 'num'), T('', 'text'), T('', 'text'), T(`${KP}弁護士費用`, 'note')]);
+    rows.push([T('', 'sec'), T('合計（物損）', 'sec'), T(pc.total, 'numb'), T('', 'sec'), T('', 'sec'), T(`${KP}合計`, 'note')]);
+    rows.push(blank());
+  }
   rows.push([T('このアプリ（hokendaii）が独自の体裁で作った一覧表です。項目と並びは、裁判所が公表している交通事故訴訟の共通書式に合わせています（共通書式そのものではありません）。金額は計算結果の値で、数式は入っていません。', 'note', W)]);
 
   const sheets = [{ name: '損害額一覧', cols: [16, 26, 14, 40, 14, 26], rows }];

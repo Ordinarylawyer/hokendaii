@@ -201,6 +201,57 @@ await t('独自の一覧表を画面で見る HTML', () => {
   }
 });
 
+
+await t('物損を書き出し、読み直す（経済的全損・休車損・車両保険金の代位・相手方の保険金）', () => {
+  const s = ex();
+  s.basic.negligencePercent = '30';
+  const pr = s.property;
+  pr.repair.amount = '878850';
+  pr.kyusha.daily = '29497'; pr.kyusha.days = '4';
+  pr.rental.daily = '5000'; pr.rental.days = '3';
+  pr.insurance.paid = '778850'; pr.insurance.deductible = '100000'; pr.insurance.evidence = '乙11';
+  pr.paid.push({ label: '被告の対物賠償保険金', amount: '10000', date: '', note: '' });
+  pr.attorney = '20000';
+  const v = run(s);
+  const w = buildWrites(s, v, { side: 'plaintiff', override: true, writeCase: true });
+  const c = cellsOf(w, SHEETS.damages);
+  assert.equal(c.F78, 878850); assert.equal(c.F80, 15000); assert.equal(c.G80, '5,000円×3日');
+  assert.equal(c.E81, '休車損'); assert.equal(c.F81, 117988);
+  assert.equal(c.F91, 0.3);
+  assert.equal(c.F94, -515195); assert.equal(c.G94, 778850); assert.equal(c.H94, '乙11');   // U13 案A（修理費だけに対応）
+  assert.equal(c.E95, '被告の対物賠償保険金'); assert.equal(c.F95, -10000); assert.equal(c.G95, 10000);
+  assert.equal(c.F104, 20000);
+  assert.ok(w.notes.some((x) => x.includes('裁判基準差額説')));
+  // 案B
+  s.options.U13 = 'B';
+  assert.equal(cellsOf(buildWrites(s, v, { side: 'plaintiff', override: true }), SHEETS.damages).F94, -(778850 - Math.floor((878850 + 15000 + 117988) * 0.3)));
+  // 読み直す（被告側の欄に書いたものを読む）
+  s.options.U13 = 'A';
+  const wd = buildWrites(s, v, { side: 'defendant', override: true });
+  const p = readSide(applyWrites({ [SHEETS.damages]: {}, [SHEETS.bills]: {}, [SHEETS.case]: {} }, wd.cells), 'defendant', s.case, s.basic.accidentDate).prop;
+  assert.equal(p.hasData, true);
+  assert.equal(p.property.repair.amount, '878850');
+  assert.deepEqual([p.property.kyusha.daily, p.property.kyusha.days, p.property.rental.daily, p.property.rental.days], ['29497', '4', '5000', '3']);
+  assert.equal(p.property.insurance.paid, '778850');
+  assert.equal(p.property.negligencePercent, '30');
+  assert.equal(p.property.paid[0].amount, '10000');
+  assert.equal(p.afterPay, 1011838 - 303551 - 515195 - 10000);
+  // 経済的全損の書き出しと読み直し
+  const s2 = ex();
+  Object.assign(s2.property.repair, { amount: '1413212' });
+  Object.assign(s2.property.totalLoss, { market: '350000', buyCost: '60550' });
+  s2.property.hyoka.percent = '10';
+  const w2 = buildWrites(s2, run(s2), { side: 'defendant', override: true });
+  const c2 = cellsOf(w2, SHEETS.damages);
+  assert.equal(c2.I78, 0); assert.match(c2.J78, /経済的全損のため計上しない（修理費 1,413,212円 ＞ 時価額 350,000円＋買替諸費用 60,550円）/);
+  assert.deepEqual([c2.E81, c2.I81, c2.E82, c2.I82, c2.E83], ['買換差額', 350000, '登録手続関係費', 60550, undefined]);
+  const p2 = readSide(applyWrites({ [SHEETS.damages]: {}, [SHEETS.bills]: {}, [SHEETS.case]: {} }, w2.cells), 'defendant', s2.case, '').prop.property;
+  assert.deepEqual([p2.totalLoss.mode, p2.repair.amount, p2.totalLoss.market, p2.totalLoss.buyCost], ['yes', '1413212', '350000', '60550']);
+  // 名前等を消した状態と、古い保存データ
+  assert.equal(normalize({}).property.totalLoss.mode, 'auto');
+  assert.equal(normalize({ property: { totalLoss: { mode: 'x' } }, options: { U13: 'Z' } }).options.U13, 'A');
+});
+
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);
 if (fs.existsSync(TEMPLATE)) {
   await t('実物の共通書式に書き込める（tests/local/kyotsu.xlsx）', async () => {

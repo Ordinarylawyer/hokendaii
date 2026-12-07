@@ -5,6 +5,7 @@ import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
+import { emptyProperty, TOTAL_LOSS_MODES } from './property.mjs';
 
 export const VERSION = 1;
 
@@ -24,11 +25,12 @@ export function emptyState() {
       // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）。
       // 自賠責は options.application（初期値は法定充当）
       applicationNini: 'principal_waive',
-      U8: 'A', U11: 'A', U12: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
+      U8: 'A', U11: 'A', U12: 'A', U13: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
     case: emptyCase(),
     detail: emptyDetail(),
+    property: emptyProperty(),   // 物損（共通書式の物的損害の欄）
     kyotsu: { side: 'plaintiff', override: true, remarks: true, writeCase: true },
   };
 }
@@ -223,6 +225,7 @@ export function relevantIssueIds(state) {
   if (has('pension') && (neg || pre)) ids.add('U9');
   if (has('rosai_ryoyo')) ids.add('U10');
   if (social || has('jinsho')) ids.add('U11');
+  if (amount(state.property?.insurance?.paid) > 0) ids.add('U13');
   return ids;
 }
 function compareOptions(state, input, rel) {
@@ -308,6 +311,13 @@ export function anonymize(state) {
   const clr = (x) => { if (x) { x.reason = ''; x.evidence = ''; } };
   ['brace', 'hospMisc', 'hospCare', 'kyugyo', 'ippitsu'].forEach((f) => clr(s.detail[f]));
   ['tsukisoi', 'medicalOther', 'carePast', 'careFuture', 'care', 'otherActive', 'otherPassive', 'solatium'].forEach((f) => s.detail[f].forEach(clr));
+  const pr = s.property;
+  if (pr) {
+    ['repair', 'totalLoss', 'tow', 'rental', 'hyoka', 'kyusha'].forEach((f) => clr(pr[f]));
+    pr.extra.forEach((x) => { clr(x); x.label = ''; });
+    pr.paid.forEach((x) => { x.note = ''; });
+    pr.insurance.evidence = '';
+  }
   return s;
 }
 
@@ -332,6 +342,9 @@ export function normalize(obj) {
   }
   s.case = deepNormalize(rawCase, base.case);
   s.detail = deepNormalize(obj.detail, base.detail);
+  s.property = deepNormalize(obj.property, base.property);
+  if (!TOTAL_LOSS_MODES[s.property.totalLoss.mode]) s.property.totalLoss.mode = 'auto';
+  if (!['A', 'B'].includes(s.options.U13)) s.options.U13 = 'A';
   const ok = (c) => c === '' || GRADE_CODES.some(([k]) => k === c);
   for (const q of s.case.sequelae) { if (!ok(q.jibaiCode)) q.jibaiCode = ''; if (!ok(q.claimCode)) q.claimCode = ''; }
   if (s.case.sequelaeGrade !== 'auto' && !ok(s.case.sequelaeGrade)) s.case.sequelaeGrade = '';
@@ -361,6 +374,8 @@ export const ROW_SHAPES = {
   otherActive: { label: '', amount: '', reason: '', evidence: '' },
   otherPassive: { label: '', amount: '', reason: '', evidence: '' },
   solatium: { kind: '', amount: '', reason: '', evidence: '' },
+  extra: { label: '', amount: '', reason: '', evidence: '', cover: '' },   // 物損のその他の損害。cover：車両保険の対象か（''＝U13 の案による、'yes'／'no'）
+  paid: { label: '', amount: '', date: '', note: '' },   // 物損の既払金（相手方の対物賠償保険金など。全額を控除）
   periods: null,
 };
 function deepNormalize(o, base) {
