@@ -219,13 +219,22 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   assert.equal(c.F78, 878850); assert.equal(c.F80, 15000); assert.equal(c.G80, '5,000円×3日');
   assert.equal(c.E81, '休車損'); assert.equal(c.F81, 117988);
   assert.equal(c.F91, 0.3);
-  assert.equal(c.F94, -515195); assert.equal(c.G94, 778850); assert.equal(c.H94, '乙11');   // U13 案A（修理費だけに対応）
-  assert.equal(c.E95, '被告の対物賠償保険金'); assert.equal(c.F95, -10000); assert.equal(c.G95, 10000);
+  // 車両保険金：94 行に支払額を控除、95 行に過失割合分への充当を書き戻す（差し引き −515,195円＝代位額。U13 案A：修理費だけに対応）
+  assert.equal(c.F94, -778850); assert.equal(c.G94, 778850); assert.equal(c.H94, '乙11');
+  assert.equal(c.E95, '車両保険金のうち過失割合分への充当（控除しない）'); assert.equal(c.F95, 263655);
+  assert.equal(c.F94 + c.F95, -515195);
+  assert.match(c.G95, /裁判基準差額説（保険法25条1項2号・2項）。車両保険金 778,850円（免責 100,000円）は、まず対応する損害（車両修理費、計 878,850円）のうち被保険者の過失割合分（30%、263,655円）に充当され、残り 515,195円 の範囲で保険会社が代位する。支払額 778,850円 − 過失割合分への充当 263,655円 ＝ 控除額 515,195円。.*論点 U13 案A/);
+  assert.equal(c.E96, '被告の対物賠償保険金'); assert.equal(c.F96, -10000); assert.equal(c.G96, 10000);
+  // 理由等を書かない設定では、考え方の注記は書かない（数値は書く）
+  const cq = cellsOf(buildWrites(s, v, { side: 'trial1', override: true, remarks: false }), SHEETS.damages);
+  assert.deepEqual([cq.L94, cq.M94, cq.L95, cq.M95], [-778850, 778850, 263655, undefined]);
   assert.equal(c.F104, 20000);
-  assert.ok(w.notes.some((x) => x.includes('裁判基準差額説')));
+  assert.ok(w.notes.some((x) => x.includes('過失割合分への充当 263,655円 を書き戻しました')));
   // 案B
   s.options.U13 = 'B';
-  assert.equal(cellsOf(buildWrites(s, v, { side: 'plaintiff', override: true }), SHEETS.damages).F94, -(778850 - Math.floor((878850 + 15000 + 117988) * 0.3)));
+  const cb = cellsOf(buildWrites(s, v, { side: 'plaintiff', override: true }), SHEETS.damages);
+  assert.equal(cb.F94 + cb.F95, -(778850 - Math.floor((878850 + 15000 + 117988) * 0.3)));
+  assert.match(cb.G95, /車両修理費・代車費用・休車損、計 1,011,838円.*論点 U13 案B：物損全体に対応/);
   // 読み直す（被告側の欄に書いたものを読む）
   s.options.U13 = 'A';
   const wd = buildWrites(s, v, { side: 'defendant', override: true });
@@ -235,7 +244,9 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   assert.deepEqual([p.property.kyusha.daily, p.property.kyusha.days, p.property.rental.daily, p.property.rental.days], ['29497', '4', '5000', '3']);
   assert.equal(p.property.insurance.paid, '778850');
   assert.equal(p.property.negligencePercent, '30');
+  assert.equal(p.property.paid.length, 1);   // 書き戻しの行は既払金として読まない
   assert.equal(p.property.paid[0].amount, '10000');
+  assert.equal(p.insurance, -515195);
   assert.equal(p.afterPay, 1011838 - 303551 - 515195 - 10000);
   // 経済的全損の書き出しと読み直し
   const s2 = ex();

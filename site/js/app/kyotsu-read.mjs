@@ -6,7 +6,7 @@ import { computeDetail, emptyDetail, emptyCase, MAX, migrateSequela } from './de
 import { serialDate } from './xlsx.mjs';
 import { legalRate } from './model.mjs';
 import { BENEFITS } from '../engine/engine.mjs';
-import { emptyProperty, PROP_ROWS } from './property.mjs';
+import { emptyProperty, PROP_ROWS, ADDBACK_LABEL } from './property.mjs';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const str = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : String(v).trim());
@@ -328,10 +328,13 @@ export function readProperty(sheets, side) {
   else if (ins) p.insurance.paid = String(-ins);
   if (S.evidence) p.insurance.evidence = str(Dv(`${S.evidence}${PROP_ROWS.insurance}`));
   const paid = [];
+  let addBack = 0;
   for (let r = PROP_ROWS.paidFirst; r <= PROP_ROWS.paidLast; r++) {
     const a = amt(r);
     if (!a) continue;
     const label = str(Dv(`E${r}`)) || '既払金';
+    // 車両保険金のうち過失割合分への充当（このアプリが書いた書き戻しの行）は、既払金ではない
+    if (label === ADDBACK_LABEL || /^車両保険金のうち/.test(label)) { addBack += a; continue; }
     paid.push({ row: r, label, amount: a });
     p.paid.push({ label, amount: String(-a), date: '', note: '' });
   }
@@ -339,10 +342,11 @@ export function readProperty(sheets, side) {
   if (att) p.attorney = String(att);
   const subtotal = rows.reduce((t, x) => t + (x.amount || 0), 0);
   const negligence = Math.floor(subtotal * (isNum(rate) ? rate : 0) + 1e-9);
-  const afterPay = subtotal - negligence + (ins || 0) + paid.reduce((t, x) => t + x.amount, 0);
+  const insNet = (ins || 0) + addBack;   // 車両保険金の行と書き戻しの行を合わせた控除額（保険会社が代位する額）
+  const afterPay = subtotal - negligence + insNet + paid.reduce((t, x) => t + x.amount, 0);
   const ownNum = (rs) => rs.some((r) => { const c = sheets[SHEETS.damages]?.[`${S.amount}${r}`]; return c && !c.f && isNum(c.v) && c.v !== 0; });
   const hasData = ownNum([...Array.from({ length: PROP_ROWS.freeLast - PROP_ROWS.repair + 1 }, (_, i) => PROP_ROWS.repair + i), PROP_ROWS.insurance, PROP_ROWS.paidFirst, PROP_ROWS.paidFirst + 1, PROP_ROWS.paidFirst + 2, PROP_ROWS.paidLast, PROP_ROWS.attorney]);
-  return { hasData, property: p, rows, subtotal, negligenceRate: isNum(rate) ? rate : 0, negligence, insurance: ins, insurancePaid: isNum(insPaid) ? insPaid : null, paid, afterPay, attorney: att || 0, total: afterPay + (att || 0) };
+  return { hasData, property: p, rows, subtotal, negligenceRate: isNum(rate) ? rate : 0, negligence, insurance: insNet, insurancePaid: isNum(insPaid) ? insPaid : null, paid, afterPay, attorney: att || 0, total: afterPay + (att || 0) };
 }
 
 // 共通書式全体を読む：{ case, accidentDate, caseHasData, sides: { plaintiff: …, … } }
