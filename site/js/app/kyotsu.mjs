@@ -3,7 +3,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { computeDetail, mergeDamages, MAX, gradeText, adoptedGrade } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
-import { propertyOf, hasProperty, insuranceText, PROP_ROWS } from './property.mjs';
+import { propertyOf, propertyInUse, insuranceText, PROP_ROWS } from './property.mjs';
 
 export const SHEETS = { case: '事案の概要', damages: '損害額一覧表', bills: '治療費等集計表' };
 
@@ -315,7 +315,7 @@ export function buildWrites(state, view, opts) {
   if (r.attorney) D(`${S.amount}73`, r.attorney);
 
   // ---- 物的損害（76〜105 行） ----
-  if (hasProperty(state.property)) {
+  if (propertyInUse(state)) {
     const pc = propertyOf(state);
     const PA = (row, amount, reason, evidence) => {
       if (amount !== null && amount !== undefined) D(`${S.amount}${row}`, amount);

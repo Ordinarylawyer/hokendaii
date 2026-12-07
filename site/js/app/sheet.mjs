@@ -8,7 +8,7 @@ import { shubunText, plaintiffClaims, COMPARABLE } from './model.mjs';
 import { shortLabel, formulaText } from './charts.mjs';
 import { pct, wareki } from './format.mjs';
 import { dateSerial } from './xlsx.mjs';
-import { propertyOf, hasProperty, insuranceText } from './property.mjs';
+import { propertyOf, propertyInUse, insuranceText } from './property.mjs';
 
 const num = (v) => { const s = String(v ?? '').replace(/[,，\s円]/g, ''); const x = Number(s); return s !== '' && Number.isFinite(x) ? x : 0; };
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
@@ -144,7 +144,7 @@ export function buildListSheets(state, view, opts = {}) {
   rows.push(blank());
 
   // 物損（人身損害とは別に計算する）
-  if (state.property && hasProperty(state.property)) {
+  if (propertyInUse(state)) {
     const pc = propertyOf(state);
     const KP = '損害額一覧表（物的損害）・';
     rows.push(sec('物損'));

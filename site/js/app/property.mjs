@@ -7,10 +7,15 @@ export const PROP_ROWS = { repair: 78, tow: 79, rental: 80, freeFirst: 81, freeL
 export const PROP_FREE_ROWS = PROP_ROWS.freeLast - PROP_ROWS.freeFirst + 1;   // 8 行
 export const PROP_PAID_ROWS = PROP_ROWS.paidLast - PROP_ROWS.paidFirst + 1;   // 4 行
 
+// 「計算」の画面の「物損（費目ごと）」で選ぶ費目（共通書式の物的損害の行に対応）
+export const PROP_KINDS = { repair: '車両修理費', totalLoss: '買換差額', buyCost: '登録手続関係費', tow: 'レッカー費用', rental: '代車費用', hyoka: '評価損', kyusha: '休車損', extra: 'その他' };
+const FIXED_ROW = { repair: PROP_ROWS.repair, tow: PROP_ROWS.tow, rental: PROP_ROWS.rental };
+
 export const TOTAL_LOSS_MODES = { auto: '自動で判定する（修理費が時価額と買替諸費用の合計を超えるとき経済的全損）', yes: '経済的全損とする', no: '経済的全損としない（修理費による）' };
 
 export function emptyProperty() {
   return {
+    enabled: false,          // 共通書式に沿った入力（この物損の欄）を使うか。false なら「計算」の画面の「物損（費目ごと）」だけを使う
     negligencePercent: '',   // 空欄なら「計算」の画面の過失割合
     repair: { amount: '', reason: '', evidence: '', cover: '' },
     totalLoss: { mode: 'auto', market: '', salvage: '', buyCost: '', reason: '', evidence: '', cover: '', buyCover: '' },
@@ -45,9 +50,12 @@ export const defaultCover = (key, u13) => (u13 === 'B' ? true : COVER_A.has(key)
 const coverOf = (flag, key, u13) => (flag === 'yes' ? true : flag === 'no' ? false : defaultCover(key, u13));
 
 // 経済的全損の判定と、損害の行
-export function computeProperty(p, { negligencePercent = '', u13 = 'A' } = {}) {
+//   simple：「物損（費目ごと）」の行 [{ kind, label, amount, cover }]。useDetail が false なら共通書式に沿った入力は使わない。
+//   費目ごとに、共通書式に沿った入力に金額があればそれを、なければ「物損（費目ごと）」の行を使う（人損の mergeDamages と同じ）
+export function computeProperty(p, { negligencePercent = '', u13 = 'A', simple = [], useDetail = true } = {}) {
+  if (!useDetail) p = { ...emptyProperty(), negligencePercent: p.negligencePercent, insurance: p.insurance, paid: p.paid, attorney: p.attorney };
   const rows = [];
-  const add = (key, label, amount, reason, evidence, flag, extra = {}) => rows.push({ key, label, amount, reason: reason || '', evidence: evidence || '', cover: coverOf(flag, key, u13), coverFlag: flag || '', ...extra });
+  const add = (key, label, amount, reason, evidence, flag, extra = {}) => rows.push({ key, label, amount, reason: reason || '', evidence: evidence || '', cover: coverOf(flag, key, u13), coverFlag: flag || '', src: 'detail', ...extra });
 
   // 経済的全損
   const repair = amt(p.repair.amount);
@@ -85,9 +93,21 @@ export function computeProperty(p, { negligencePercent = '', u13 = 'A' } = {}) {
   if (ky.amount) free.push(['kyusha', '休車損', ky.amount, p.kyusha.reason || ky.how, p.kyusha.evidence, p.kyusha.cover]);
   p.extra.forEach((x, i) => { if (amt(x.amount) || x.label) free.push([`extra.${i}`, x.label || 'その他', amt(x.amount), x.reason, x.evidence, x.cover]); });
   const notes = [];
-  free.forEach(([key, label, amount, reason, evidence, flag], i) => {
+  // 「物損（費目ごと）」の行：共通書式に沿った入力に金額のない費目だけを使う
+  const detailHas = (kind) => (kind === 'extra' ? p.extra.some((x) => amt(x.amount)) : kind === 'buyCost' ? totalLoss && buyCost > 0 : kind === 'totalLoss' ? totalLoss : kind === 'hyoka' ? hyoka > 0 : kind === 'kyusha' ? ky.amount > 0 : kind === 'rental' ? rental.amount > 0 : kind === 'tow' ? amt(p.tow.amount) > 0 : kind === 'repair' ? repair > 0 || totalLoss : false);
+  const simpleRows = simple.filter((x) => amt(x.amount) && PROP_KINDS[x.kind] && !(useDetail && detailHas(x.kind)));
+  const shadowed = new Set(simple.filter((x) => amt(x.amount) && PROP_KINDS[x.kind] && useDetail && detailHas(x.kind)).map((x) => x.kind));
+  for (const kind of ['repair', 'tow', 'rental']) {
+    const list = simpleRows.filter((x) => x.kind === kind);
+    if (!list.length) continue;
+    const i = rows.findIndex((r) => r.key === kind);
+    const r2 = { key: kind, label: PROP_KINDS[kind], amount: list.reduce((t, x) => t + amt(x.amount), 0), reason: list.map((x) => x.label).filter(Boolean).join('、'), evidence: '', cover: coverOf(list[0].cover, kind, u13), coverFlag: list[0].cover || '', src: 'simple', row: FIXED_ROW[kind], fixed: true };
+    rows.splice(i, 1, r2);
+  }
+  for (const x of simpleRows.filter((y) => !FIXED_ROW[y.kind])) free.push([x.kind, x.kind === 'extra' ? (x.label || 'その他') : PROP_KINDS[x.kind], amt(x.amount), x.kind === 'extra' ? '' : x.label, '', x.cover, 'simple']);
+  free.forEach(([key, label, amount, reason, evidence, flag, src], i) => {
     const row = i < PROP_FREE_ROWS ? PROP_ROWS.freeFirst + i : null;
-    add(key.startsWith('extra.') ? 'extra' : key, label, amount, reason, evidence, flag, { row, id: key });
+    add(key.startsWith('extra.') ? 'extra' : key, label, amount, reason, evidence, flag, { row, id: key, src: src || 'detail' });
   });
   if (free.length > PROP_FREE_ROWS) notes.push(`物損の損害の行が共通書式の空き行（${PROP_FREE_ROWS} 行）より多いため、書き込めない行があります。`);
   if (totalLoss && has(h.percent) && !has(h.amount)) notes.push('経済的全損としたので、評価損（修理費に対する割合）は計上していません。');
@@ -115,14 +135,14 @@ export function computeProperty(p, { negligencePercent = '', u13 = 'A' } = {}) {
   const paidTotal = paidRows.reduce((s, x) => s + x.amount, 0);
   const deducted = afterNeg - subrogation - paidTotal;
   const attorney = amt(p.attorney);
-  return { rows, judge, subtotal, ratePercent, negligence, afterNeg, insurance, paid: paidRows, paidTotal, deducted, attorney, total: deducted + attorney, notes, used: subtotal > 0 || P > 0 || paidTotal > 0 };
+  return { rows, covered: shadowed, judge, subtotal, ratePercent, negligence, afterNeg, insurance, paid: paidRows, paidTotal, deducted, attorney, total: deducted + attorney, notes, used: subtotal > 0 || P > 0 || paidTotal > 0 };
 }
 
 // 物損の計算（過失割合は、物損の欄で入れていなければ「計算」の画面の過失割合）
 export function propertyOf(state) {
   const p = state.property;
   const neg = String(p.negligencePercent ?? '').trim() !== '' ? p.negligencePercent : state.basic.negligencePercent;
-  return computeProperty(p, { negligencePercent: neg, u13: state.options.U13 || 'A' });
+  return computeProperty(p, { negligencePercent: neg, u13: state.options.U13 || 'A', simple: state.propertyDamages || [], useDetail: !!p.enabled });
 }
 
 // 入力があるか（共通書式に書き出すかどうか）
@@ -130,6 +150,15 @@ export function hasProperty(p) {
   if (!p) return false;
   const any = (o) => Object.entries(o).some(([k, v]) => !['mode', 'cover', 'buyCover'].includes(k) && typeof v === 'string' && v.trim() !== '');
   return ['repair', 'totalLoss', 'tow', 'rental', 'hyoka', 'kyusha', 'insurance'].some((k) => any(p[k])) || p.extra.length > 0 || p.paid.length > 0 || String(p.attorney).trim() !== '';
+}
+
+// 物損を計算・書き出しするか：「物損（費目ごと）」の行、共通書式に沿った入力（使う設定のとき）、車両保険金・既払金・弁護士費用のどれかに入力がある
+export function propertyInUse(state) {
+  const p = state?.property;
+  if (!p) return false;
+  const simple = (state.propertyDamages || []).some((x) => amt(x.amount));
+  const shared = amt(p.insurance.paid) > 0 || p.paid.some((x) => amt(x.amount)) || amt(p.attorney) > 0;
+  return simple || shared || (p.enabled && hasProperty(p));
 }
 
 // 車両保険金の代位の計算の説明（画面と書き出しの備考に使う）

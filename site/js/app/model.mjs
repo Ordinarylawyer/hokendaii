@@ -5,7 +5,7 @@ import { yen } from './charts.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
 import { emptyCase, emptyDetail, mergeDamages, computeDetail, TRANSPORT_METHODS, migrateSequela, GRADE_CODES } from './detail.mjs';
 import { EXAMPLE_DETAILS } from './examples-detail.mjs';
-import { emptyProperty, TOTAL_LOSS_MODES, hasProperty } from './property.mjs';
+import { emptyProperty, TOTAL_LOSS_MODES, propertyInUse, PROP_KINDS } from './property.mjs';
 
 export const VERSION = 1;
 
@@ -30,7 +30,8 @@ export function emptyState() {
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
     case: emptyCase(),
     detail: emptyDetail(),
-    property: emptyProperty(),   // 物損（共通書式の物的損害の欄）
+    propertyDamages: [],         // 物損（費目ごとの金額）：{ kind（PROP_KINDS）, label, amount, cover（車両保険の対象。''＝U13 の案による、'yes'／'no'） }
+    property: emptyProperty(),   // 物損（共通書式の物的損害の欄に沿った入力と、車両保険金・既払金・弁護士費用）
     kyotsu: { side: 'plaintiff', override: true, remarks: true, writeCase: true },
   };
 }
@@ -94,7 +95,7 @@ export function validate(state) {
     if (b[k] !== '' && !(n >= 0 && n < 100)) errors.push(`${label}は 0 以上 100 未満の % で入れてください。`);
   }
   const ds = damagesOf(state).filter((d) => amount(d.amount) > 0);
-  if (!ds.length && hasProperty(state.property)) warnings.push('人身損害の入力がないので、人身損害は 0 円として計算しています（物損は「共通書式に沿った入力・書き出し」の画面の「物損」で計算します）。');
+  if (!ds.length && propertyInUse(state)) warnings.push('人身損害の入力がないので、人身損害は 0 円として計算しています（物損は「物損（費目ごと）」と「共通書式に沿った入力・書き出し」の画面の「物損」で計算します）。');
   else if (!ds.length) errors.push('損害額を 1 つ以上入れてください。');
   state.payments.forEach((p, i) => {
     if (!amount(p.amount)) return;
@@ -319,6 +320,7 @@ export function anonymize(state) {
     pr.paid.forEach((x) => { x.note = ''; });
     pr.insurance.evidence = '';
   }
+  (s.propertyDamages || []).forEach((x) => { x.label = ''; });
   return s;
 }
 
@@ -346,6 +348,9 @@ export function normalize(obj) {
   s.property = deepNormalize(obj.property, base.property);
   if (!TOTAL_LOSS_MODES[s.property.totalLoss.mode]) s.property.totalLoss.mode = 'auto';
   if (!['A', 'B'].includes(s.options.U13)) s.options.U13 = 'A';
+  s.propertyDamages = Array.isArray(obj.propertyDamages) ? obj.propertyDamages.slice(0, 200).map((x) => { const r = deepNormalize(x, ROW_SHAPES.propertyDamages); if (!PROP_KINDS[r.kind]) r.kind = 'extra'; if (!['', 'yes', 'no'].includes(r.cover)) r.cover = ''; return r; }) : [];
+  // 前の版の保存データ（物損の入れ方の欄がない）で物損の欄に入力があれば、それを使う
+  if (obj.property && typeof obj.property === 'object' && !('enabled' in obj.property)) s.property.enabled = true;
   const ok = (c) => c === '' || GRADE_CODES.some(([k]) => k === c);
   for (const q of s.case.sequelae) { if (!ok(q.jibaiCode)) q.jibaiCode = ''; if (!ok(q.claimCode)) q.claimCode = ''; }
   if (s.case.sequelaeGrade !== 'auto' && !ok(s.case.sequelaeGrade)) s.case.sequelaeGrade = '';
@@ -375,6 +380,7 @@ export const ROW_SHAPES = {
   otherActive: { label: '', amount: '', reason: '', evidence: '' },
   otherPassive: { label: '', amount: '', reason: '', evidence: '' },
   solatium: { kind: '', amount: '', reason: '', evidence: '' },
+  propertyDamages: { kind: 'repair', label: '', amount: '', cover: '' },
   extra: { label: '', amount: '', reason: '', evidence: '', cover: '' },   // 物損のその他の損害。cover：車両保険の対象か（''＝U13 の案による、'yes'／'no'）
   paid: { label: '', amount: '', date: '', note: '' },   // 物損の既払金（相手方の対物賠償保険金など。全額を控除）
   periods: null,
@@ -413,11 +419,13 @@ export function stateFromExample(ex) {
   s.meta.title = ex.title;
   s.damages = JSON.parse(JSON.stringify(e.damages));
   s.payments = JSON.parse(JSON.stringify(e.payments));
+  if (e.propertyDamages) s.propertyDamages = JSON.parse(JSON.stringify(e.propertyDamages));
   if (e.case) s.case = { ...s.case, ...JSON.parse(JSON.stringify(e.case)) };
   s.case.sequelae = (s.case.sequelae || []).map(migrateSequela);
   if (e.detail) s.detail = { ...s.detail, ...JSON.parse(JSON.stringify(e.detail)) };
   // 物損の入力（項目ごとに、空の入力に重ねる）
   const ep = ex.property || e.property;
+  if (ep) s.property.enabled = true;
   if (ep) for (const [k, v] of Object.entries(JSON.parse(JSON.stringify(ep)))) s.property[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...s.property[k], ...v } : v;
   // 架空の設例には、共通書式に沿った入力を付けてある（費目ごとの合計は「費目ごとの金額」と同じ）
   const extra = EXAMPLE_DETAILS[ex.detailFrom || ex.id];

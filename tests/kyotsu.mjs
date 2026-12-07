@@ -206,6 +206,7 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   const s = ex();
   s.basic.negligencePercent = '30';
   const pr = s.property;
+  pr.enabled = true;
   pr.repair.amount = '878850';
   pr.kyusha.daily = '29497'; pr.kyusha.days = '4';
   pr.rental.daily = '5000'; pr.rental.days = '3';
@@ -238,6 +239,7 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   assert.equal(p.afterPay, 1011838 - 303551 - 515195 - 10000);
   // 経済的全損の書き出しと読み直し
   const s2 = ex();
+  s2.property.enabled = true;
   Object.assign(s2.property.repair, { amount: '1413212' });
   Object.assign(s2.property.totalLoss, { market: '350000', buyCost: '60550' });
   s2.property.hyoka.percent = '10';
@@ -247,6 +249,10 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   assert.deepEqual([c2.E81, c2.I81, c2.E82, c2.I82, c2.E83], ['買換差額', 350000, '登録手続関係費', 60550, undefined]);
   const p2 = readSide(applyWrites({ [SHEETS.damages]: {}, [SHEETS.bills]: {}, [SHEETS.case]: {} }, w2.cells), 'defendant', s2.case, '').prop.property;
   assert.deepEqual([p2.totalLoss.mode, p2.repair.amount, p2.totalLoss.market, p2.totalLoss.buyCost], ['yes', '1413212', '350000', '60550']);
+  // 共通書式に沿った入力を使わない設定なら、物損の欄の損害は書かない（費目ごとの金額を書く）
+  const s3 = ex(); s3.property.repair.amount = '100000'; s3.propertyDamages = [{ kind: 'hyoka', label: '', amount: '20000', cover: '' }];
+  const c3 = cellsOf(buildWrites(s3, run(s3), { side: 'plaintiff', override: true }), SHEETS.damages);
+  assert.deepEqual([c3.F78, c3.E81, c3.F81], [undefined, '評価損', 20000]);
   // 名前等を消した状態と、古い保存データ
   assert.equal(normalize({}).property.totalLoss.mode, 'auto');
   assert.equal(normalize({ property: { totalLoss: { mode: 'x' } }, options: { U13: 'Z' } }).options.U13, 'A');
