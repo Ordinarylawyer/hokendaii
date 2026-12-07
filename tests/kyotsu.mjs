@@ -223,7 +223,7 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   assert.equal(c.F94, -778850); assert.equal(c.G94, 778850); assert.equal(c.H94, '乙11');
   assert.equal(c.E95, '車両保険金のうち過失割合分への充当（控除しない）'); assert.equal(c.F95, 263655);
   assert.equal(c.F94 + c.F95, -515195);
-  assert.match(c.G95, /裁判基準差額説（保険法25条1項2号・2項）。車両保険金 778,850円（免責 100,000円）は、まず対応する損害（車両修理費、計 878,850円）のうち被保険者の過失割合分（30%、263,655円）に充当され、残り 515,195円 の範囲で保険会社が代位する。支払額 778,850円 − 過失割合分への充当 263,655円 ＝ 控除額 515,195円。.*論点 U13 案A/);
+  assert.match(c.G95, /裁判基準差額説（保険法25条1項2号・2項）。車両保険金 778,850円（免責 100,000円）は、まず対応する損害（車両修理費、計 878,850円）のうち被保険者の過失割合分（30%、263,655円）に充当され、残り 515,195円 の範囲で保険会社が代位する。支払額 778,850円 − 過失割合分への充当 263,655円 ＝ 控除額 515,195円。.*車両保険金は車両損害（修理費等）を填補するものとして計算（東京地判平成29年10月19日・金判1552号55頁参照）$/);
   assert.equal(c.E96, '被告の対物賠償保険金'); assert.equal(c.F96, -10000); assert.equal(c.G96, 10000);
   // 理由等を書かない設定では、考え方の注記は書かない（数値は書く）
   const cq = cellsOf(buildWrites(s, v, { side: 'trial1', override: true, remarks: false }), SHEETS.damages);
@@ -234,7 +234,7 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   s.options.U13 = 'B';
   const cb = cellsOf(buildWrites(s, v, { side: 'plaintiff', override: true }), SHEETS.damages);
   assert.equal(cb.F94 + cb.F95, -(778850 - Math.floor((878850 + 15000 + 117988) * 0.3)));
-  assert.match(cb.G95, /車両修理費・代車費用・休車損、計 1,011,838円.*論点 U13 案B：物損全体に対応/);
+  assert.match(cb.G95, /車両修理費・代車費用・休車損、計 1,011,838円.*当該事故に係る物的損害の全体を填補するものとして計算/);
   // 読み直す（被告側の欄に書いたものを読む）
   s.options.U13 = 'A';
   const wd = buildWrites(s, v, { side: 'defendant', override: true });
@@ -267,6 +267,24 @@ await t('物損を書き出し、読み直す（経済的全損・休車損・�
   // 名前等を消した状態と、古い保存データ
   assert.equal(normalize({}).property.totalLoss.mode, 'auto');
   assert.equal(normalize({ property: { totalLoss: { mode: 'x' } }, options: { U13: 'Z' } }).options.U13, 'A');
+});
+
+await t('書面に書く文字に、論点番号・案の記号・アプリ名を書かない（全部の設例・全部の欄）', () => {
+  const bad = /\bU\d+\b|案[A-D]|hokendaii|アプリ/;
+  for (const e of EXAMPLES) {
+    for (const u of ['A', 'B']) {
+      const s = stateFromExample(e);
+      for (const id of ['U1', 'U2', 'U6', 'U9', 'U10', 'U12', 'U13']) s.options[id] = u;
+      const v = run(s);
+      if (!v.ok) continue;
+      for (const side of ['plaintiff', 'defendant', 'trial1']) {
+        const w = buildWrites(s, v, { side, override: true, writeCase: true });
+        for (const list of Object.values(w.cells)) for (const x of list) if (typeof x.value === 'string') assert.ok(!bad.test(x.value), `${e.id} ${side} ${x.cell}: ${x.value}`);
+      }
+      const sheets = buildListSheets(s, v, { today: '2026-12-07' });
+      for (const sh of sheets) for (const row of sh.rows) for (const c of row || []) if (c && typeof c.v === 'string' && !/^このアプリ（hokendaii）が独自の体裁/.test(c.v)) assert.ok(!bad.test(c.v), `${e.id} 一覧表 ${sh.name}: ${c.v}`);
+    }
+  }
 });
 
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);

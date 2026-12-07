@@ -1,6 +1,7 @@
 // 共通書式（交通損害賠償事件の共通書式。裁判所公表、令和8年5月14日版）への書き出し。
 // 入力から「どのシートのどのセルに何を書くか」を作る。共通書式そのものは同梱しない（利用者が読み込ませる）。
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
+import { positionText } from './model.mjs';
 import { computeDetail, mergeDamages, MAX, gradeText, adoptedGrade } from './detail.mjs';
 import { dateSerial, nonBlankCells } from './xlsx.mjs';
 import { propertyOf, propertyInUse, insuranceNote, PROP_ROWS, ADDBACK_LABEL } from './property.mjs';
@@ -240,10 +241,17 @@ export function buildWrites(state, view, opts) {
   };
   const opinion = [];
   const o = view.opt;
-  if (pays.some((p) => p.type === 'rosai_ryoyo')) opinion.push(`U10 案${o.U10}`);
-  if (pays.some((p) => BENEFITS[p.type]?.order === 'U2')) opinion.push(`U2 案${o.U2}`);
-  if (pays.some((p) => p.type === 'pension')) opinion.push(`U9 案${o.U9}`);
-  const tag = `hokendaii で計算${opinion.length ? `（${opinion.join('・')}）` : ''}`;
+  // 計算で採った考え方を、それが関係する行にだけ書く（書面に書くので、論点番号・案の記号・アプリ名は使わない）
+  const rosaiPos = [
+    ...(pays.some((p) => p.type === 'rosai_ryoyo') ? [positionText('U10', o.U10)] : []),
+    ...(pays.some((p) => ['rosai_kyugyo', 'rosai_shogai', 'rosai_izoku'].includes(p.type)) ? [positionText('U1', o.U1)] : []),
+    ...(pays.some((p) => p.type === 'pension') && (input.negligence || input.predisposition) ? [positionText('U9', o.U9)] : []),
+  ].join('。');
+  const socialPos = (p) => [
+    ...(BENEFITS[p.type]?.order === 'U2' && input.negligence ? [positionText('U2', o.U2)] : []),
+    ...(BENEFITS[p.type]?.order === 'U2' ? [positionText('U6', o.U6)] : []),
+  ].join('。');
+  const withPos = (t, pos) => [t, pos].filter(Boolean).join('。');
 
   // 理由等（試算欄では備考）への記載。opts.remarks が false なら書かない
   const Note = (cell, text) => { if (opts.remarks !== false) D(cell, text); };
@@ -254,16 +262,16 @@ export function buildWrites(state, view, opts) {
     const roundLabel = state.options.rounding === 'floor' ? '切り捨て' : '四捨五入';
     D(`${S.amount}51`, -(r.damageTotal - r.afterPredisposition));
     D(`${S.amount}54`, -(r.afterPredisposition - r.afterNegligence));
-    if (input.predisposition) Note(`${S.reason}51`, `費目ごとに素因減額をし、円未満を${roundLabel}した額の合計（${tag}）`);
-    if (input.negligence) Note(`${S.reason}54`, `費目ごとに過失相殺をし、円未満を${roundLabel}した額の合計（${tag}）`);
+    if (input.predisposition) Note(`${S.reason}51`, `費目ごとに素因減額をし、円未満を${roundLabel}した額の合計`);
+    if (input.negligence) Note(`${S.reason}54`, `費目ごとに過失相殺をし、円未満を${roundLabel}した額の合計`);
   }
   // 任意保険金（治療費／その他）
   const nini = byType('nini');
   const niniT = nini.filter((p) => state.payments[p._index]?.niniKind === 'treatment');
   const niniO = nini.filter((p) => state.payments[p._index]?.niniKind !== 'treatment');
   const niniVal = (list) => (opts.override ? list.reduce((s, p) => s + principalPart(p), 0) : sumPaid(list));
-  if (niniT.length) { D(`${S.amount}56`, -niniVal(niniT)); if (opts.override) { const t = niniT.map(legalNote).filter(Boolean).join('、'); if (t) Note(`${S.reason}56`, `${t}。${tag}`); } }
-  if (niniO.length) { D(`${S.amount}57`, -niniVal(niniO)); if (opts.override) { const t = niniO.map(legalNote).filter(Boolean).join('、'); if (t) Note(`${S.reason}57`, `${t}。${tag}`); } }
+  if (niniT.length) { D(`${S.amount}56`, -niniVal(niniT)); if (opts.override) { const t = niniT.map(legalNote).filter(Boolean).join('、'); if (t) Note(`${S.reason}56`, t); } }
+  if (niniO.length) { D(`${S.amount}57`, -niniVal(niniO)); if (opts.override) { const t = niniO.map(legalNote).filter(Boolean).join('、'); if (t) Note(`${S.reason}57`, t); } }
 
   // 労災保険金等（給付額は充当欄 165〜172 行へ。上書きのときは 58 行に充当額を直接書く）
   const rosai = pays.filter((p) => ROSAI_ROW[p.type] || p.type === 'rosai_izoku');
@@ -275,7 +283,7 @@ export function buildWrites(state, view, opts) {
   if (opts.override && rosai.length) {
     const used = rosai.reduce((s, p) => s + (subFor(p)?.amount || 0), 0);
     D(`${S.amount}58`, -used);
-    Note(`${S.reason}58`, `給付額 ${yen(sumPaid(rosai))}、充当額 ${yen(used)}（${tag}。費目拘束・控除の順序はアプリの見解による）`);
+    Note(`${S.reason}58`, withPos(`給付額 ${yen(sumPaid(rosai))}、充当額 ${yen(used)}（給付と同一の事由の損害からのみ控除）`, rosaiPos));
   }
 
   // 人身傷害保険金（上書きのときは 59 行に代位の範囲を直接書く）
@@ -284,7 +292,7 @@ export function buildWrites(state, view, opts) {
     D(`${S.amount}185`, sumPaid(jinsho));
     if (opts.override && r.jinsho) {
       D(`${S.amount}59`, -r.jinsho.subrogationRange);
-      Note(`${S.reason}59`, `支払額 ${yen(r.jinsho.paid + (r.jinsho.excess || 0))}、充当額 ${yen(r.jinsho.subrogationRange)}（裁判基準差額説${r.jinsho.excess ? `。人傷保険金額を超える ${yen(r.jinsho.excess)} は自賠責保険金の立替払として自賠責欄に計上` : ''}。${tag}）`);
+      Note(`${S.reason}59`, `支払額 ${yen(r.jinsho.paid + (r.jinsho.excess || 0))}、充当額 ${yen(r.jinsho.subrogationRange)}（裁判基準差額説${r.jinsho.excess ? `。人傷保険金額を超える ${yen(r.jinsho.excess)} は自賠責保険金の立替払として自賠責欄に計上` : ''}）`);
     }
   }
 
@@ -294,7 +302,7 @@ export function buildWrites(state, view, opts) {
   if (jibai.length || jibaiFromJinsho) {
     const v = opts.override ? jibai.reduce((s, p) => s + principalPart(p), 0) + jibaiFromJinsho : sumPaid(jibai);
     D(`${S.amount}60`, -v);
-    if (opts.override) { const t = jibai.map(legalNote).filter(Boolean).join('、'); if (t || jibaiFromJinsho) Note(`${S.reason}60`, `${[t, jibaiFromJinsho ? `人傷会社の立替払のうち元本 ${yen(jibaiFromJinsho)}` : ''].filter(Boolean).join('、')}。遅延損害金に充当した分を除き、元本に充当した額を記載。${tag}`); }
+    if (opts.override) { const t = jibai.map(legalNote).filter(Boolean).join('、'); if (t || jibaiFromJinsho) Note(`${S.reason}60`, `${[t, jibaiFromJinsho ? `人身傷害保険会社の立替払のうち元本 ${yen(jibaiFromJinsho)}` : ''].filter(Boolean).join('、')}。遅延損害金に充当した分を除き、元本に充当した額を記載`); }
   }
 
   // 共通書式に欄のない給付（健保・介護保険・葬祭料など）は 61〜67 行に入れる
@@ -306,8 +314,8 @@ export function buildWrites(state, view, opts) {
     D(`${S.amount}${row}`, -used);
     // 介護保険の将来の給付見込み（U12 案B）は、まだ給付がないので日付を書かない（読み込みでも既払金にしない）
     Note(`${S.reason}${row}`, p.futureCare
-      ? `将来の給付見込み（将来介護費と同じ係数で現在の額に直したもの） ${yen(p.amount)}、控除額 ${yen(used)}（論点 U12 案B。${tag}）`
-      : `${p.date} 給付 ${yen(p.amount)}、控除額 ${yen(used)}（${tag}）`);
+      ? `将来の給付見込み（将来介護費と同じ係数で現在の額に直したもの） ${yen(p.amount)}、控除額 ${yen(used)}（${positionText('U12', 'B')}）`
+      : withPos(`${p.date} 給付 ${yen(p.amount)}、控除額 ${yen(used)}`, socialPos(p)));
   });
   if (others.length > 7) notes.push('共通書式の「損害の填補等」の空き行が足りないため、8 件目以降の給付は書き込んでいません。');
 
@@ -341,7 +349,7 @@ export function buildWrites(state, view, opts) {
       if (pc.insurance.addBack) {
         D(`E${nextPaid}`, ADDBACK_LABEL);
         D(`${S.amount}${nextPaid}`, pc.insurance.addBack);
-        Note(`${S.reason}${nextPaid}`, insuranceNote(pc, u13));
+        Note(`${S.reason}${nextPaid}`, insuranceNote(pc, positionText('U13', u13)));
         nextPaid++;
       }
       notes.push(`物損：共通書式の車両保険金の行（${PROP_ROWS.insurance} 行）に支払額 ${yen(pc.insurance.paid)} を控除として書き、${pc.insurance.addBack ? `${PROP_ROWS.paidFirst} 行に過失割合分への充当 ${yen(pc.insurance.addBack)} を書き戻しました（差し引きの控除額は、保険会社が代位する ${yen(pc.insurance.subrogation)}）${opts.remarks !== false ? `。考え方を「${S.reasonLabel}」欄に記載しています` : ''}` : '過失割合分への充当はありません（控除額は支払額の全額）'}（論点 U13 案${u13}）。`);
