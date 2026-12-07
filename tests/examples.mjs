@@ -20,6 +20,7 @@ for (const ex of EXAMPLES) {
     const exp = ex.expect || FICTIONAL;
     const got = { ...v.r, victimTotal: v.victimTotal, jinshoRange: v.r.jinsho?.subrogationRange };
     for (const [k, val] of Object.entries(exp)) assert.equal(got[k], val, `${k}`);
+    if (ex.expectHeirs) assert.deepEqual(v.death.heirs.map((x) => x.view.r.principal), ex.expectHeirs, '相続人ごとの残元本');
     if (ex.expectProperty) {
       const pc = propertyOf(stateFromExample(ex));
       const gp = { subtotal: pc.subtotal, afterNeg: pc.afterNeg, subrogation: pc.insurance.subrogation, deducted: pc.deducted, total: pc.total };

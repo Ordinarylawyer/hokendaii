@@ -6,7 +6,7 @@ import { leibniz, ageAt, computeDetail, emptyDetail, emptyCase } from '../site/j
 import { buildWrites, checkTemplate } from '../site/js/app/kyotsu.mjs';
 import { buildListSheets, damageItems } from '../site/js/app/sheet.mjs';
 import { listHtml } from '../site/js/app/listview.mjs';
-import { readKyotsu, readSide, applyWrites } from '../site/js/app/kyotsu-read.mjs';
+import { readKyotsu, readSide, applyWrites, readHeirs } from '../site/js/app/kyotsu-read.mjs';
 import { readSheets } from '../site/js/app/xlsx.mjs';
 import { SHEETS } from '../site/js/app/kyotsu.mjs';
 import { buildWorkbook, setCells, shiftFormula, dropCachedValues, unescXml, dateSerial, fillWorkbook } from '../site/js/app/xlsx.mjs';
@@ -285,6 +285,49 @@ await t('書面に書く文字に、論点番号・案の記号・アプリ名�
       for (const sh of sheets) for (const row of sh.rows) for (const c of row || []) if (c && typeof c.v === 'string' && !/^このアプリ（hokendaii）が独自の体裁/.test(c.v)) assert.ok(!bad.test(c.v), `${e.id} 一覧表 ${sh.name}: ${c.v}`);
     }
   }
+});
+
+await t('死亡事案：相続等一覧表に相続人ごとに書き、責任原因に民法711条を加え、読み直す', () => {
+  const s = ex();
+  s.basic.accidentDate = '2025-04-01'; s.basic.negligencePercent = '20'; s.basic.predispositionPercent = '';
+  s.options.attorneyMode = 'rate'; s.options.attorneyPercent = '10';
+  s.detail.enabled = false;
+  s.damages = [{ group: 'ippitsu', label: '死亡逸失利益', amount: '40000000' }, { group: 'solatium', label: '死亡慰謝料', amount: '24000000' }];
+  s.payments = [{ date: '2025-09-30', type: 'jibai', amount: '30000000', application: '', note: '', niniKind: 'other', heir: '' }, { date: '2025-12-15', type: 'pension', amount: '3000000', application: '', note: '', niniKind: 'other', heir: 'h1' }];
+  s.case.liability = [{ subject: '被告', basis: '民法７０９条', detail: '', evidence: '' }, { subject: '被告', basis: '自賠法３条', detail: '', evidence: '' }];
+  s.case.fixedDate = ''; s.case.plaintiff = '';
+  s.death = { enabled: true, decedent: '甲野太郎', deathDate: '2025-04-01', source: '', heirs: [
+    { key: 'h1', name: '甲野花子', relation: '配偶者', share: '1/2', own: '1000000', ownOther: '', ownOtherLabel: '' },
+    { key: 'h2', name: '甲野一郎', relation: '子', share: '1/2', own: '500000', ownOther: '300000', ownOtherLabel: '墓碑建立費' }] };
+  s.propertyDamages = [{ kind: 'repair', label: '', amount: '1000001', cover: '' }];   // 物損：過失2割で 800,001円
+  const v = run(s);
+  const w = buildWrites(s, v, { side: 'plaintiff', override: true, writeCase: true });
+  const h = cellsOf(w, SHEETS.heirs), c = cellsOf(w, SHEETS.case), d = cellsOf(w, SHEETS.damages);
+  // 物損は被相続人の物損の合計を相続分で分ける（53 行。円未満切り捨て）
+  assert.equal(v.death.propertyTotal, 800001);
+  assert.deepEqual([h.F53, h.G53], [400000, 400000]);
+  assert.deepEqual(v.death.heirs.map((x) => x.property), [400000, 400000]);
+  assert.equal(d.F78, 1000001);   // 被相続人の欄（損害額一覧表の物的損害）にも書く
+  assert.deepEqual([h.E5, h.F5, h.G5, h.E6, h.G6], ['甲野花子', '配偶者', 0.5, '甲野一郎', 0.5]);
+  assert.deepEqual([h.F24, h.G24, h.G25, h.E24, h.E25], [1000000, 500000, 300000, '固有の慰謝料（民法711条）', 'その他の固有の損害']);
+  assert.equal(h.F33, 0.2);
+  // 控除後（23 行 ＋ 固有の損害の過失相殺後 ＋ その相続人だけの給付）が、相続人ごとの残元本になる
+  const [a, b] = v.death.heirs.map((x) => x.view.r);
+  assert.equal(h.F23 + (1000000 - 200000) + (h.F38 || 0), a.principal);
+  assert.equal(h.G23 + (800000 - 160000), b.principal);
+  assert.equal(h.F38, -2400000); assert.equal(h.G38, undefined);
+  assert.deepEqual([h.F44, h.G44], [a.attorney, b.attorney]);
+  assert.equal(d.F73, undefined);   // 被相続人の欄には弁護士費用を書かない
+  assert.deepEqual([c.E27, c.F27, c.E29, c.F29], ['その他', '民法７０９条、７１１条', 'その他', '自賠法３条、民法７１１条']);
+  assert.deepEqual([c.D4, c.D69], ['原告　甲野花子ほか1名', '死亡日']);
+  // 被告側の欄では相続等一覧表に書かない
+  assert.equal(cellsOf(buildWrites(s, v, { side: 'defendant', override: true }), SHEETS.heirs).E5, undefined);
+  // 読み直す
+  const back = readHeirs(applyWrites({ [SHEETS.heirs]: {} }, w.cells));
+  assert.deepEqual(back.map((x) => [x.name, x.relation, x.share, x.own, x.ownOther, x.ownOtherLabel]), [['甲野花子', '配偶者', '1/2', '1000000', '', ''], ['甲野一郎', '子', '1/2', '500000', '300000', 'その他の固有の損害']]);
+  // 固有の慰謝料がなければ 711 条は加えない
+  s.death.heirs.forEach((x) => { x.own = ''; });
+  assert.equal(cellsOf(buildWrites(s, run(s), { side: 'plaintiff', override: true, writeCase: true }), SHEETS.case).E27, '民法７０９条');
 });
 
 const TEMPLATE = new URL('./local/kyotsu.xlsx', import.meta.url);

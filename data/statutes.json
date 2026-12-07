@@ -93,6 +93,22 @@
       "verified": true,
       "url": "https://lawzilla.jp/law/325AC0000000144?n=ln76_2&mode=only",
       "summary": "都道府県・市町村は、医療扶助・介護扶助の事由が第三者の行為によるときは、支弁した保護費の限度で損害賠償請求権を取得する。"
+    },
+    {
+      "law": "民法",
+      "article": "711条",
+      "verified": true,
+      "url": "https://lawzilla.jp/law/129AC0000000089?n=ln711&mode=only",
+      "summary": "他人の生命を侵害した者は、被害者の父母、配偶者及び子に対しては、その財産権が侵害されなかった場合においても、損害の賠償をしなければならない（遺族固有の慰謝料）。",
+      "when": "ownSolatium"
+    },
+    {
+      "law": "民法",
+      "article": "896条",
+      "verified": true,
+      "url": "https://lawzilla.jp/law/129AC0000000089?n=ln896&mode=only",
+      "summary": "相続人は、相続開始の時から、被相続人の財産に属した一切の権利義務を承継する（被害者の損害賠償請求権は相続人が相続分に応じて承継する）。",
+      "when": "death"
     }
   ]
 }

@@ -5,6 +5,8 @@ import { DATA } from '../data.mjs';
 import { shubunText, plaintiffClaims, emptyState, run, legalRate, jibaiLimitOf, subrogationStart, anonymize, normalize, stateFromExample, COMPARABLE, relevantIssueIds, rateOf, ROW_SHAPES, mergedOf, num } from './model.mjs';
 import { computeDetail, visitDays, MAX, SHARED, VEHICLE_TYPES, LIABILITY_BASES, SOLATIUM_KINDS, TRANSPORT_METHODS, CARE_PAST_UNITS, CARE_FUTURE_UNITS, LIFE_BASES, LIFE_TABLE_PICKS, LIFE_ROUNDINGS, AKAI, akaiSrc, akaiInjury, akaiSequela, akaiLossEnd, LOSS_RATES, lossRateOf, gradeFromSequelae, GRADE_CODES, gradeLabel, adoptedGrade, sequelaCode, WAGE_BASES, WAGE_PICKS, WAGE_SEXES, wageAgeLabel, wageCensus } from './detail.mjs';
 import { buildWrites, SIDES, SHEETS, checkTemplate } from './kyotsu.mjs';
+import { propertyShubunText } from './model.mjs';
+import { readSouzokufig, decedentCandidates, heirsFromSouzokufig, shareCheck, parseShare, shareText, HEIR_MAX, RELATIONS, deathActive, hasOwnSolatium } from './heirs.mjs';
 import { TOTAL_LOSS_MODES, PROP_FREE_ROWS, PROP_PAID_ROWS, defaultCover, insuranceText, propertyOf, propertyInUse, PROP_KINDS } from './property.mjs';
 import { readKyotsu, applyWrites } from './kyotsu-read.mjs';
 import { loadTemplate, saveTemplate, forgetTemplate, templateStoreAvailable } from './store.mjs';
@@ -110,7 +112,7 @@ function renderForm() {
   document.querySelector('.layout').classList.toggle('wide', screen === 'kyotsu');
   const nav = `<nav class="tabs" role="tablist" aria-label="画面">${SCREENS.map(([k, l]) => `<button type="button" role="tab" data-act="screen" data-screen="${k}" aria-selected="${k === screen}">${esc(l)}</button>`).join('')}</nav>`;
   const body = screen === 'main'
-    ? secExample() + secBasic() + secDamages() + secPropertySimple() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
+    ? secExample() + secBasic() + secDamages() + secDeath() + secPropertySimple() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
     : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secProperty() + secKyotsu();
   $('#form').innerHTML = nav + body;
   updateCalc();
@@ -138,7 +140,7 @@ function secBasic() {
       <label>被害者の過失割合（%）<input data-path="basic.negligencePercent" inputmode="decimal" value="${esc(b.negligencePercent)}" placeholder="0"></label>
       <label>素因減額（%）<input data-path="basic.predispositionPercent" inputmode="decimal" value="${esc(b.predispositionPercent)}" placeholder="0"></label>
     </div>
-    <p class="hint">法定利率は民法404条（事故日の利率。令和2年3月31日以前の事故は年5%）。逸失利益のライプニッツ係数もこの利率で計算します。相続人ごとの按分はこのアプリの外で行い、相続人ごとに入れてください。</p>
+    <p class="hint">法定利率は民法404条（事故日の利率。令和2年3月31日以前の事故は年5%）。逸失利益のライプニッツ係数もこの利率で計算します。死亡事案で相続人ごとに計算するときは、下の「死亡事案（相続人ごとに計算する）」を使います。</p>
   </section>`;
 }
 
@@ -339,6 +341,87 @@ function secDamages() {
     <p><button type="button" class="btn light2" data-act="screen" data-screen="kyotsu">共通書式に沿って入力する →</button></p>` : ''}
     <p class="hint">弁護士費用は下の「計算方法」で計算します（ここには入れません）。物損は下の「物損（費目ごと）」で入れます。</p>
   </section>`;
+}
+
+// ---------- 死亡事案（相続人ごとに計算する） ----------
+let sz = null;            // 読み込んだ souzokufig の JSON（この画面を開いている間だけ持つ）
+let szCands = [];         // 被相続人の候補
+let szInfo = null;        // 取り込んだときの注意・計算方法
+function secDeath() {
+  const d = state.death;
+  const chk = d.heirs.length ? shareCheck(d.heirs) : null;
+  return `<section class="card" id="m-death">
+    <h2>死亡事案（相続人ごとに計算する）</h2>
+    <label class="check"><input type="checkbox" data-path="death.enabled" data-rerender="1"${d.enabled ? ' checked' : ''}> 被害者が亡くなった事案として、相続人ごとに計算する</label>
+    ${d.enabled ? `
+    <p class="hint">上の「損害（費目ごと）」と既払金は、被相続人（亡くなった被害者）の分として入れます。相続人ごとに、その損害と既払金を相続分で費目ごとに分け、固有の損害（遺族固有の慰謝料など。民法711条）と、その相続人だけが受けた給付（遺族年金など）を加えて計算し直します（民法896条）。遅延損害金・充当・主文も相続人ごとです。</p>
+    <div class="grid2">
+      <label>被相続人（被害者）<input data-path="death.decedent" value="${esc(d.decedent)}" placeholder="氏名"></label>
+      <label>死亡日<input type="date" data-path="death.deathDate" value="${esc(d.deathDate)}"></label>
+    </div>
+    <div class="szload">
+      <label>相続関係説明図等メーカーの JSON から相続人を取り込む<input type="file" id="sz-file" accept=".json,application/json"></label>
+      ${szCands.length > 1 ? `<label>誰の相続ですか<select data-act="szPick"><option value="">選んでください</option>${szCands.map((c) => `<option value="${esc(c.id)}">亡${esc(c.name)}${c.date ? `（${esc(wareki(c.date))}死亡）` : ''}</option>`).join('')}</select></label>` : ''}
+      <p class="hint">相続人と、第1次の相続（被害者の相続）の遺産に対する割合を、具体的事情（相続放棄・遺産分割・遺言など）を考慮して取り込みます。被害者の死亡の後に亡くなった相続人がいるとき（数次相続）は、その人の相続人に割り当てます。読み込んだ JSON はこの画面の中だけで使い、どこにも送りません。</p>
+      ${szInfo ? `<div class="msg ${szInfo.warnings.length ? 'warn' : 'ok'}">${esc(szInfo.title)}${szInfo.used.length ? `<br><span class="sm">${szInfo.used.map(esc).join('、')}</span>` : ''}${szInfo.warnings.length ? `<ul>${szInfo.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    </div>
+    <h3 class="sub">相続人</h3>
+    ${rowsTable('death.heirs', [
+      { key: 'name', label: '氏名', w: 7 }, { key: 'relation', label: '続柄', w: 5, list: 'relations' }, { key: 'share', label: '相続分', w: 4, ph: '1/2' },
+      { key: 'own', label: '固有の慰謝料（円）', type: 'num' }, { key: 'ownOtherLabel', label: 'その他の固有の損害（項目）', w: 6 }, { key: 'ownOther', label: '金額（円）', type: 'num' },
+    ], { max: HEIR_MAX, add: '相続人を足す' })}
+    <datalist id="relations">${RELATIONS.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
+    ${chk && !chk.ok ? `<p class="msg warn">${esc(chk.message)}</p>` : ''}
+    <p class="hint">相続分は「1/2」のような分数で入れます（相続人は${HEIR_MAX}人まで。共通書式の相続等一覧表の列の数）。遺族固有の慰謝料（民法711条）があるときは、共通書式の責任原因の根拠に民法711条を加えます。遺族年金・労災の遺族補償給付は、既払金の「受取人」で受給権者を選ぶと、その人が相続した逸失利益からだけ控除します（${caseLink('H05-03-24')}）。物損は、被相続人の物損の請求額を相続分で分けます。</p>` : ''}
+  </section>`;
+}
+function applySouzoku(decId) {
+  const today = localToday();
+  const r = heirsFromSouzokufig(sz, decId, today);
+  if (state.death.heirs.some((h) => h.name || h.share) && !window.confirm('今の相続人の入力を、読み込んだ JSON の相続人で置き換えます。よろしいですか。')) return;
+  state.death.heirs = r.heirs.slice(0, HEIR_MAX);
+  state.death.decedent = r.decedentName;
+  const c = szCands.find((x) => x.id === decId);
+  if (c?.date) state.death.deathDate = c.date;
+  state.death.source = 'souzokufig';
+  for (const p of state.payments) p.heir = '';
+  const warnings = [...r.warnings];
+  if (r.heirs.length > HEIR_MAX) warnings.push(`取得する人が${r.heirs.length}人いますが、共通書式の相続等一覧表の列は${HEIR_MAX}人分なので、${HEIR_MAX}人目までを取り込みました。`);
+  szInfo = { title: `亡${r.decedentName}の相続について、${state.death.heirs.length}人を取り込みました（具体的事情を考慮した割合）。既払金の受取人は選び直してください。`, warnings, used: r.used };
+  renderForm(); renderResult();
+}
+function onSouzokuFile(f) {
+  f.text().then((t) => {
+    sz = readSouzokufig(t);
+    szCands = decedentCandidates(sz);
+    szInfo = null;
+    if (!szCands.length) { szInfo = { title: '亡くなった人（死亡の記録のある人）が見つかりません。', warnings: [], used: [] }; renderForm(); return; }
+    if (szCands.length === 1) applySouzoku(szCands[0].id);
+    else { szInfo = { title: `亡くなった人が${szCands.length}人います。誰の相続かを選んでください。`, warnings: [], used: [] }; renderForm(); }
+  }).catch((e) => { szInfo = { title: `読み込めません：${e.message}`, warnings: [], used: [] }; renderForm(); });
+}
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// 結果の欄：相続人ごとの請求額
+function heirsResult(v) {
+  if (!v.death) return '';
+  const withProp = v.death.propertyTotal > 0;
+  const rows = v.death.heirs.map(({ heir, view, property }) => {
+    if (!view.ok) return `<tr><th>${esc(heir.name || heir.key)}</th><td>${esc(heir.share)}</td><td colspan="${withProp ? 7 : 5}" class="sm">${esc(view.errors.join(' '))}</td></tr>`;
+    const r = view.r, f = parseShare(heir.share);
+    const total = r.principal + r.attorney + (view.input.endDate ? (r.unpaidInterest ?? r.interestArrears) : r.interestArrears) + r.fixedInterest;
+    return `<tr><th>${esc(heir.name || heir.key)}<br><span class="sm">${esc(heir.relation)}</span></th><td>${esc(shareText(f))}</td><td class="num">${yen(r.damageTotal)}</td><td class="num">${yen(r.afterNegligence)}</td><td class="num">${yen(r.principal)}</td><td class="num">${r.attorney ? yen(r.attorney) : '—'}</td><td class="num"><b>${yen(total)}</b></td>${withProp ? `<td class="num">${yen(property || 0)}</td><td class="num"><b>${yen(total + (property || 0))}</b></td>` : ''}</tr>`;
+  }).join('');
+  const shubun = v.death.heirs.filter((x) => x.view.ok).map(({ heir, view, property }) => {
+    const t = shubunText(view);
+    const pt = withProp ? propertyShubunText(property, view.input) : '';
+    return `<li><b>${esc(heir.name || heir.key)}</b>：${withProp ? '人損 ' : ''}${esc(t.text)}${t.note ? `<br><span class="sm">${esc(t.note)}</span>` : ''}${pt ? `<br>物損 ${esc(pt)}` : ''}</li>`;
+  }).join('');
+  return `<h2 class="part">相続人ごとの請求額</h2>
+  <div class="scroll"><table class="list"><thead><tr><th>相続人</th><th>相続分</th><th>損害額（相続分＋固有）</th><th>過失相殺後</th><th>残元本</th><th>弁護士費用</th><th>${withProp ? '人損の請求額' : '請求額'}</th>${withProp ? '<th>物損（相続分）</th><th>合計</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="shubun"><span>相続人ごとの請求額（主文の形）</span></p><ul class="refs">${shubun}</ul>
+  <p class="hint">被相続人の損害と、受取人を決めていない既払金を、相続分で費目ごとに分け（円未満切り捨て）、固有の損害と、その相続人だけが受けた給付を加えて、相続人ごとに計算しています。${withProp ? `物損は、被相続人の物損の請求額（${yen(v.death.propertyTotal)}。控除後と弁護士費用の合計）を相続分で分けています（円未満切り捨て。共通書式の相続等一覧表の物的損害の欄と同じ）。物損の遅延損害金は事故日から付けています。` : ''}下の「被相続人の損害（相続前）」は、相続人ごとに分ける前の被相続人の分です（受取人を決めた既払金と固有の損害を含みません）。</p>
+  <h2 class="part">被相続人の損害（相続前）</h2>`;
 }
 
 // ---------- 物損（費目ごと。「計算」の画面） ----------
@@ -560,6 +643,7 @@ function secPayments() {
         <label>金額（円）<input data-path="payments.${i}.amount" inputmode="numeric" class="num" value="${esc(p.amount)}"></label>
       </div>
       ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${APPLICATION[p.type === 'nini' ? o.applicationNini : o.application]}）`, p.application)}${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
+      ${deathActive(state) ? `<label>受取人（死亡事案）<select data-path="payments.${i}.heir" data-rerender="1">${opt('', '被相続人の分（相続分で分ける）', p.heir || '')}${state.death.heirs.map((h) => opt(h.key, `${h.name || h.key}だけ（${['pension', 'rosai_izoku'].includes(p.type) ? '受給権者。逸失利益の相続分から控除' : 'その相続人の分から控除'}）`, p.heir || '')).join('')}</select></label>` : ''}
       ${p.type === 'nini' ? `<label>共通書式の欄<select data-path="payments.${i}.niniKind">${opt('treatment', '任意保険金（治療費）', p.niniKind)}${opt('other', '任意保険金（その他）', p.niniKind)}</select></label>` : ''}
       ${PAY_HINT[p.type] && state.payments.findIndex((q) => q.type === p.type) === i ? `<p class="hint">${PAY_HINT[p.type]}</p>` : ''}
       <div class="row-end"><input data-path="payments.${i}.note" value="${esc(p.note)}" placeholder="メモ" aria-label="メモ"><button class="x" data-act="delPayment" data-i="${i}" aria-label="この支払を消す">×</button></div>
@@ -753,6 +837,7 @@ function secOppSummary() {
     <p class="hint">${sides.length ? `入力のある欄：${sides.map((x) => esc(x.label)).join('、')}。各項目の入力欄の下に、これらの欄の主張を出しています。` : '自分の欄のほかに入力のある欄はありません。'}自分の欄は「${esc(own.label)}」です（「書き出し」の欄で変えられます）。${ownHas ? `読み込んだファイルの「${esc(own.label)}」の欄にはすでに入力があり、書き出すと上書きします。` : ''}</p>
     <div class="btns">
       ${opp.caseHasData ? btn('case', '', '事案の概要を取り込む') : ''}
+      ${opp.heirs?.length ? btn('heirs', '', `相続等一覧表の相続人（${opp.heirs.length}人）を取り込む`) : ''}
       ${sides.map((x) => `${btn('bills', x.side, `${x.label}の治療費等を取り込む`)}${btn('damages', x.side, `${x.label}の損害項目を取り込む`)}${btn('rates', x.side, `${x.label}の素因減額・過失割合・弁護士費用を取り込む`)}${x.payments.length ? btn('payments', x.side, `${x.label}の既払金を取り込む`) : ''}`).join('')}
     </div>
     <div id="opp-table"></div>
@@ -844,6 +929,14 @@ function importFromOpp(what, side) {
     screen = 'main';
     renderForm(); renderResult();
     window.scrollTo(0, 0);
+    return;
+  }
+  if (what === 'heirs') {
+    if (state.death.heirs.some((h) => h.name || h.share) && !ask('今の相続人の入力を、読み込んだ共通書式の相続等一覧表の相続人で置き換えます。よろしいですか。')) return;
+    state.death.heirs = clone(opp.heirs);
+    state.death.enabled = true;
+    for (const p of state.payments) p.heir = '';
+    renderForm(); renderResult();
     return;
   }
   if (what === 'case') {
@@ -1184,6 +1277,7 @@ function renderResult() {
   // 物損で車両保険金があるときは、代位の範囲（差額説・対応する損害）の裁判例も挙げる
   if (propertyInUse(state) && num(state.property.insurance.paid) > 0) for (const id of ['H24-02-20', 'TC-H29-10-19', 'TK-H30-04-25']) if (DATA.cases[id] && !caseIds.includes(id)) caseIds.push(id);
 
+  if (deathActive(state) && state.payments.some((p) => p.heir && ['pension', 'rosai_izoku'].includes(p.type)) && !caseIds.includes('H05-03-24')) caseIds.push('H05-03-24');
   const hasProp = propertyInUse(state);
   const personAny = r.damageTotal > 0 || input.payments.length > 0;
   const issuesAndRefs = `<h3>論点の一覧（この事例に関係するもの）</h3>
@@ -1191,7 +1285,7 @@ function renderResult() {
 
   <h3>根拠</h3>
   <ul class="refs">${caseIds.map((id) => `<li>${caseLink(id)}${DATA.cases[id].url ? `（${esc([DATA.cases[id].caseNo, DATA.cases[id].reporter].filter(Boolean).join('・'))}）` : ''}：${esc(DATA.cases[id].holding)}</li>`).join('')}</ul>
-  <details><summary>条文</summary><ul class="refs">${DATA.statutes.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
+  <details><summary>条文</summary><ul class="refs">${DATA.statutes.filter((s) => !s.when || (s.when === 'death' && deathActive(state)) || (s.when === 'ownSolatium' && hasOwnSolatium(state))).map((s) => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.law)}${esc(s.article)}</a>` : `${esc(s.law)}${esc(s.article)}`}：${esc(s.summary)}</li>`).join('')}</ul></details>
 
   <p class="report noprint"><a class="btn" href="${esc(reportUrl(v))}" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>
   <a class="btn light2" href="${REPO}/issues/new?template=proposal.yml" target="_blank" rel="noopener noreferrer">改善を提案</a></p>`;
@@ -1202,7 +1296,8 @@ function renderResult() {
     return;
   }
   el.innerHTML = `${warn}
-  ${hasProp ? '<h2 class="part">人損</h2>' : ''}
+  ${heirsResult(v)}
+  ${hasProp && !v.death ? '<h2 class="part">人損</h2>' : ''}
   <div class="summary">
     <div><span>損害額</span><b>${yen(r.damageTotal)}</b></div>
     ${r.afterPredisposition !== r.damageTotal ? `<div><span>素因減額後</span><b>${yen(r.afterPredisposition)}</b></div>` : ''}
@@ -1214,7 +1309,7 @@ function renderResult() {
     ${r.fixedInterest ? `<div><span>元本充当額の確定遅延損害金</span><b>${yen(r.fixedInterest)}</b></div>` : ''}
     ${input.endDate ? `<div><span>${esc(wareki(input.endDate))}までの未払遅延損害金</span><b>${yen(unpaid)}</b></div>` : ''}
   </div>
-  <p class="shubun"><span>被害者の請求額（主文の形）</span>${esc(shubun)}${shubunNote ? `<span>${esc(shubunNote)}</span>` : ''}</p>
+  ${v.death ? '' : `<p class="shubun"><span>被害者の請求額（主文の形）</span>${esc(shubun)}${shubunNote ? `<span>${esc(shubunNote)}</span>` : ''}</p>`}
   ${coPlaintiffs(v)}
   ${(() => { const fm = formulaText(r, input); return `<p class="formula"><span>残元本の計算（${fm.steps.after.length ? '給付の一部を減額の前に控除' : '減額してから控除'}）</span><code>${esc(fm.text)}</code>${fm.exact ? '' : '<span class="sm">端数処理・費目拘束の頭打ち・遅延損害金への充当のため、式の値と一致しないことがあります（残元本は計算エンジンの値）。</span>'}</p>`; })()}
   <p class="hint">利率 ${pct(input.rate)}・日数の数え方「${esc(DAYCOUNT[v.opt.dayCount])}」。社会保険給付は元本との間で調整し、不法行為の時に填補されたものとして扱います（最判平成22年9月13日・最大判平成27年3月4日）。</p>
@@ -1549,18 +1644,23 @@ function onClick(e) {
       if (key === 'treatments') row.kind = '通院';
       if (key === 'solatium') row.kind = '通院慰謝料';
       if (key === 'liability') row.basis = '民法７０９条';
+      if (key === 'heirs') { let n = 1; while (list.some((h) => h.key === `h${n}`)) n++; row.key = `h${n}`; }
       if (btn.dataset.label) row.label = btn.dataset.label;
       // よく使う費目は、赤い本の基準の単価を下書きとして入れる
       if (key === 'tsukisoi') row.price = String(AKAI.standards.tsukisoi.daily);
       if (key === 'careFuture' && !list.length) row.price = String(AKAI.standards.careFuture.daily);
       if (key === 'bills' || key === 'transport') { const prev = list[list.length - 1]; if (prev) row.hospital = prev.hospital; }
       list.push(row);
-    } else list.splice(i, 1);
+    } else {
+      const gone = list.splice(i, 1)[0];
+      // 相続人を消したときは、その人を受取人にしていた既払金を被相続人の分に戻す
+      if (btn.dataset.list === 'death.heirs' && gone) for (const p of state.payments) if (p.heir === gone.key) p.heir = '';
+    }
     renderForm(); renderResult(); return;
   }
   if (act === 'addDamage') state.damages.push({ group: 'other', label: '', amount: '' });
   else if (act === 'delDamage') state.damages.splice(i, 1);
-  else if (act === 'addPayment') state.payments.push({ date: '', type: 'jibai', amount: '', application: '', note: '', niniKind: 'other' });
+  else if (act === 'addPayment') state.payments.push({ date: '', type: 'jibai', amount: '', application: '', note: '', niniKind: 'other', heir: '' });
   else if (act === 'delPayment') state.payments.splice(i, 1);
   else if (act === 'save') return download(`hokendaii-${stamp()}.json`, state);
   else if (act === 'saveAnon') return download(`hokendaii-anon-${stamp()}.json`, anonymize(state));
@@ -1573,6 +1673,7 @@ function onClick(e) {
 
 function onChangeSelectAct(e) {
   const el = e.target;
+  if (el.dataset.act === 'szPick') { if (el.value && sz) { try { applySouzoku(el.value); } catch (err) { szInfo = { title: `計算できません：${err.message}`, warnings: [], used: [] }; renderForm(); } } return; }
   if (el.dataset.act === 'example' && el.value) {
     const ex = EXAMPLES.find((x) => x.id === el.value);
     state = stateFromExample(ex);
@@ -1612,6 +1713,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   // 前に覚えさせた共通書式があれば使う
   loadTemplate().then((t) => { if (!t) return; storedTemplate = { name: t.name, savedAt: t.savedAt }; if (!template) template = { ...t, stored: true }; if (screen === 'kyotsu') renderForm(); }).catch(() => {});
+  form.addEventListener('change', (e) => {
+    if (e.target.id === 'sz-file' && e.target.files[0]) onSouzokuFile(e.target.files[0]);
+  });
   form.addEventListener('change', (e) => {
     if (e.target.id !== 'kyotsu-file' && e.target.id !== 'kyotsu-filled') return;
     const f = e.target.files[0];

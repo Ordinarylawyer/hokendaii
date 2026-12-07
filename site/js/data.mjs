@@ -425,79 +425,106 @@ export const DATA = {
    "law": "労働者災害補償保険法",
    "article": "12条の4",
    "summary": "1項：第三者行為災害で保険給付をしたとき、政府は給付の価額の限度で損害賠償請求権を取得する。2項：同一の事由で損害賠償を受けたときは、その価額の限度で保険給付をしないことができる。",
-   "url": "https://laws.e-gov.go.jp/law/322AC0000000050"
+   "url": "https://laws.e-gov.go.jp/law/322AC0000000050",
+   "when": ""
   },
   {
    "law": "健康保険法",
    "article": "57条",
    "summary": "1項：給付の価額（療養の給付は費用から一部負担金を除いた額）の限度で損害賠償請求権を取得する。2項：同一の事由で損害賠償を受けたときは、その価額の限度で給付の責めを免れる。",
-   "url": "https://laws.e-gov.go.jp/law/211AC0000000070"
+   "url": "https://laws.e-gov.go.jp/law/211AC0000000070",
+   "when": ""
   },
   {
    "law": "介護保険法",
    "article": "21条",
    "summary": "1項：市町村は給付の価額の限度で損害賠償請求権を取得する。2項：同一の事由で損害賠償を受けたときは給付の責めを免れる。3項：徴収事務の委託。",
-   "url": "https://laws.e-gov.go.jp/law/409AC0000000123"
+   "url": "https://laws.e-gov.go.jp/law/409AC0000000123",
+   "when": ""
   },
   {
    "law": "保険法",
    "article": "25条",
    "summary": "1項：保険給付額と、被保険者債権の額（給付額がてん補損害額に不足するときはその不足額を控除した残額）のいずれか少ない額を限度として代位。2項：不足するときは被保険者が保険者に先立って弁済を受ける。",
-   "url": "https://laws.e-gov.go.jp/law/420AC0000000056"
+   "url": "https://laws.e-gov.go.jp/law/420AC0000000056",
+   "when": ""
   },
   {
    "law": "民法",
    "article": "489条",
    "summary": "元本のほか利息・費用を支払うべき場合、全部を消滅させるに足りない給付は、費用・利息・元本の順に充当する。",
-   "url": "https://laws.e-gov.go.jp/law/129AC0000000089"
+   "url": "https://laws.e-gov.go.jp/law/129AC0000000089",
+   "when": ""
   },
   {
    "law": "民法",
    "article": "722条2項",
    "summary": "過失相殺（素因減額は類推適用）。",
-   "url": ""
+   "url": "",
+   "when": ""
   },
   {
    "law": "国民健康保険法",
    "article": "64条",
    "summary": "1項：市町村・組合は給付の価額（療養の給付は費用から一部負担金を除いた額）の限度で損害賠償請求権を取得。2項：同一の事由で賠償を受けたときは給付の責めを免れる。",
-   "url": "https://laws.e-gov.go.jp/law/333AC0000000192"
+   "url": "https://laws.e-gov.go.jp/law/333AC0000000192",
+   "when": ""
   },
   {
    "law": "自動車損害賠償保障法",
    "article": "15条・16条・16条の3・16条の9・17条",
    "summary": "15条：加害者請求（自己が支払った限度）。16条1項：被害者の直接請求（保険金額の限度）。16条の3：支払基準。16条の9：直接請求は確認に必要な期間が経過するまで遅滞の責任を負わない。17条：仮渡金（16条1項の支払のための仮渡し）。",
-   "url": "https://laws.e-gov.go.jp/law/330AC0000000097"
+   "url": "https://laws.e-gov.go.jp/law/330AC0000000097",
+   "when": ""
   },
   {
    "law": "自動車損害賠償保障法施行令",
    "article": "2条・別表第一・別表第二",
    "summary": "保険金額。死亡3000万円、死亡までの傷害120万円、傷害120万円、介護を要する後遺障害 1級4000万円・2級3000万円、その他の後遺障害 1級3000万円〜14級75万円。併合・加重の特則あり。等級別の金額は国土交通省の自賠責ポータルで確認（data/jibai_limits.json）。",
-   "url": "https://laws.e-gov.go.jp/law/330CO0000000286"
+   "url": "https://laws.e-gov.go.jp/law/330CO0000000286",
+   "when": ""
   },
   {
    "law": "民法",
    "article": "404条",
    "summary": "法定利率。年3％を基本に3年ごとに変動。期ごとの率は data/legal_rates.json。",
-   "url": "https://laws.e-gov.go.jp/law/129AC0000000089"
+   "url": "https://laws.e-gov.go.jp/law/129AC0000000089",
+   "when": ""
   },
   {
    "law": "厚生年金保険法",
    "article": "40条",
    "summary": "1項：政府等は給付の価額の限度で損害賠償請求権を取得。2項：同一の事由で賠償を受けたときは給付をしないことができる。",
-   "url": "https://laws.e-gov.go.jp/law/329AC0000000115"
+   "url": "https://laws.e-gov.go.jp/law/329AC0000000115",
+   "when": ""
   },
   {
    "law": "国民年金法",
    "article": "22条",
    "summary": "1項：政府は給付の価額の限度で損害賠償請求権を取得。2項：同一の事由で賠償を受けたときは給付の責めを免れる。",
-   "url": "https://laws.e-gov.go.jp/law/334AC0000000141"
+   "url": "https://laws.e-gov.go.jp/law/334AC0000000141",
+   "when": ""
   },
   {
    "law": "生活保護法",
    "article": "76条の2",
    "summary": "都道府県・市町村は、医療扶助・介護扶助の事由が第三者の行為によるときは、支弁した保護費の限度で損害賠償請求権を取得する。",
-   "url": "https://laws.e-gov.go.jp/law/325AC0000000144"
+   "url": "https://laws.e-gov.go.jp/law/325AC0000000144",
+   "when": ""
+  },
+  {
+   "law": "民法",
+   "article": "711条",
+   "summary": "他人の生命を侵害した者は、被害者の父母、配偶者及び子に対しては、その財産権が侵害されなかった場合においても、損害の賠償をしなければならない（遺族固有の慰謝料）。",
+   "url": "https://laws.e-gov.go.jp/law/129AC0000000089",
+   "when": "ownSolatium"
+  },
+  {
+   "law": "民法",
+   "article": "896条",
+   "summary": "相続人は、相続開始の時から、被相続人の財産に属した一切の権利義務を承継する（被害者の損害賠償請求権は相続人が相続分に応じて承継する）。",
+   "url": "https://laws.e-gov.go.jp/law/129AC0000000089",
+   "when": "death"
   }
  ],
  "jibaiLimits": {

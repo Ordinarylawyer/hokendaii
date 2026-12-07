@@ -4,7 +4,8 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { computeDetail, mergeDamages } from './detail.mjs';
-import { shubunText, plaintiffClaims, COMPARABLE, relevantIssueIds, positionText } from './model.mjs';
+import { shubunText, plaintiffClaims, COMPARABLE, relevantIssueIds, positionText, propertyShubunText } from './model.mjs';
+import { parseShare, shareText } from './heirs.mjs';
 import { shortLabel, formulaText } from './charts.mjs';
 import { pct, wareki } from './format.mjs';
 import { dateSerial } from './xlsx.mjs';
@@ -136,7 +137,21 @@ export function buildListSheets(state, view, opts = {}) {
   if (r.fixedInterest) rows.push([T('', 'text'), T('元本充当額の確定遅延損害金', 'text'), T(r.fixedInterest, 'num'), T('', 'text'), T('', 'text'), T('共通書式に欄なし', 'note')]);
   rows.push([T('', 'sec'), T('合計', 'sec'), T(r.principal + r.attorney + r.interestArrears + r.fixedInterest, 'numb'), T('', 'sec'), T('', 'sec'), T(`${KS}合計（遅延損害金を除く）`, 'note')]);
   const sh = shubunText(view);
-  rows.push([T('請求額（主文の形）', 'text'), T(sh.text + (sh.note ? `（${sh.note}）` : ''), 'text', 5)]);
+  if (view.death) {
+    // 死亡事案：相続人ごとの請求額（上の表は被相続人の分。相続前）
+    rows.push(blank());
+    rows.push(sec('相続人ごとの請求額'));
+    const withProp = view.death.propertyTotal > 0;
+    rows.push(head('相続人', '相続分', '残元本（円）', '弁護士費用（円）', '請求額（主文の形）', '共通書式の対応欄'));
+    for (const { heir, view: hv, property } of view.death.heirs) {
+      if (!hv.ok) continue;
+      const t = shubunText(hv);
+      const pt = withProp ? propertyShubunText(property, hv.input) : '';
+      rows.push([T(`${heir.name}${heir.relation ? `（${heir.relation}）` : ''}`, 'text'), T(shareText(parseShare(heir.share)), 'text'), T(hv.r.principal, 'num'), T(hv.r.attorney, 'num'), T(`${withProp ? '人損 ' : ''}${t.text}${t.note ? `（${t.note}）` : ''}${pt ? `。物損 ${pt}（物損の相続分 ${property.toLocaleString('ja-JP')}円）` : ''}`, 'text'), T('相続等一覧表', 'note')]);
+    }
+    rows.push([T('相続人ごとの計算', 'note', W)]);
+    rows.push([T('被相続人の損害と、受取人を定めない既払金を、相続分で費目ごとに按分（円未満切り捨て）し、固有の損害（遺族固有の慰謝料。民法711条）と、その相続人だけが受けた給付（遺族年金等。受給権者が相続した逸失利益から控除）を加えて、相続人ごとに計算した。物損は、被相続人の物損の請求額を相続分で按分した（円未満切り捨て）。上の表は、相続人ごとに分ける前の被相続人の分である。', 'note', W)]);
+  } else rows.push([T('請求額（主文の形）', 'text'), T(sh.text + (sh.note ? `（${sh.note}）` : ''), 'text', 5)]);
   if (r.jinsho) {
     const ins = plaintiffClaims(view, state)[1];
     rows.push([T('人身傷害保険会社の請求額（主文の形）', 'text'), T(`${ins.text}（${ins.note}遅延損害金は${positionText('U11', ins.u11)}）`, 'text', 5)]);
