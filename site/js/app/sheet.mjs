@@ -4,7 +4,7 @@
 import { BENEFITS, GROUPS } from '../engine/engine.mjs';
 import { DATA } from '../data.mjs';
 import { computeDetail, mergeDamages } from './detail.mjs';
-import { shubunText, plaintiffClaims, COMPARABLE } from './model.mjs';
+import { shubunText, plaintiffClaims, COMPARABLE, relevantIssueIds, positionText } from './model.mjs';
 import { shortLabel, formulaText } from './charts.mjs';
 import { pct, wareki } from './format.mjs';
 import { dateSerial } from './xlsx.mjs';
@@ -91,7 +91,7 @@ export function buildListSheets(state, view, opts = {}) {
   const head = (...xs) => xs.map((x) => T(x, 'head'));
   const sec = (label) => [T(label, 'sec', W)];
   const rows = [];
-  rows.push([T('損害額一覧表（hokendaii で作成）', 'title')]);
+  rows.push([T('損害額一覧表', 'title')]);
   rows.push([T(`${[k.caseNo, k.plaintiff ? `原告 ${k.plaintiff}` : '', k.defendant ? `被告 ${k.defendant}` : ''].filter(Boolean).join('　')}`, 'text', 4), null, null, null, T('作成日', 'head'), today ? T(dateSerial(today), 'date') : null]);
   rows.push(blank());
   rows.push(sec('計算の前提'));
@@ -101,7 +101,7 @@ export function buildListSheets(state, view, opts = {}) {
     ['遅延損害金の利率', `年${pct(input.rate)}`],
     ['被害者の過失割合', pct(input.negligence)],
     ['素因減額', pct(input.predisposition)],
-    ['未解決の論点の案', [...COMPARABLE, 'U11'].map((id) => `${id} 案${state.options[id]}`).join('、')],
+    ['計算で採った考え方', (() => { const rel = relevantIssueIds(state); return [...COMPARABLE, 'U13'].filter((id) => rel.has(id)).map((id) => positionText(id, state.options[id])).join('。') || '—'; })()],
     ...[['自賠責の充当の方法（初期値）', o.application], ['任意保険の内払の充当の方法（初期値）', state.options.applicationNini]].map(([l, k]) => [l, { legal: '法定充当（遅延損害金 → 元本）', principal_plus_interest: '元本充当（確定遅延損害金を別に請求）', principal_waive: '元本充当（充当額の遅延損害金は請求しない）' }[k] || '']),
   ];
   for (const [label, v] of pre) rows.push([T(label, 'text'), T(v, 'text', 4)]);
@@ -139,7 +139,7 @@ export function buildListSheets(state, view, opts = {}) {
   rows.push([T('請求額（主文の形）', 'text'), T(sh.text + (sh.note ? `（${sh.note}）` : ''), 'text', 5)]);
   if (r.jinsho) {
     const ins = plaintiffClaims(view, state)[1];
-    rows.push([T('人身傷害保険会社の請求額（主文の形）', 'text'), T(`${ins.text}（${ins.note}遅延損害金の起算日は U11 案${ins.u11}）`, 'text', 5)]);
+    rows.push([T('人身傷害保険会社の請求額（主文の形）', 'text'), T(`${ins.text}（${ins.note}遅延損害金は${positionText('U11', ins.u11)}）`, 'text', 5)]);
   }
   rows.push(blank());
 
@@ -154,7 +154,7 @@ export function buildListSheets(state, view, opts = {}) {
     rows.push([T('', 'text'), T(`過失相殺（被害者の過失 ${pc.ratePercent}%）後`, 'text'), T(pc.afterNeg, 'num'), T('', 'text'), T('', 'text'), T(`${KP}過失相殺後`, 'note')]);
     if (pc.insurance.paid) {
       rows.push([T('', 'text'), T('車両保険金（支払額）', 'text'), T(-pc.insurance.paid, 'num'), T(pc.insurance.deductible ? `免責 ${fmt(pc.insurance.deductible)}円` : '', 'text'), T(pc.insurance.evidence, 'text'), T(`${KP}車両保険金`, 'note')]);
-      if (pc.insurance.addBack) rows.push([T('', 'text'), T(ADDBACK_LABEL, 'text'), T(pc.insurance.addBack, 'num'), T(insuranceNote(pc, state.options.U13 || 'A'), 'text'), T('', 'text'), T(`${KP}損害の填補等`, 'note')]);
+      if (pc.insurance.addBack) rows.push([T('', 'text'), T(ADDBACK_LABEL, 'text'), T(pc.insurance.addBack, 'num'), T(insuranceNote(pc, positionText('U13', state.options.U13 || 'A')), 'text'), T('', 'text'), T(`${KP}損害の填補等`, 'note')]);
     }
     for (const x of pc.paid) rows.push([T('', 'text'), T(x.label, 'text'), T(-x.amount, 'num'), T(x.date ? `${wareki(x.date)} 支払` : '', 'text'), T('', 'text'), T(`${KP}損害の填補等`, 'note')]);
     rows.push([T('', 'text'), T('控除後', 'text'), T(pc.deducted, 'num'), T('', 'text'), T('', 'text'), T(`${KP}控除後`, 'note')]);

@@ -242,7 +242,7 @@ export function readSide(sheets, side, kase, accidentDate) {
       principalInNotes += m[3] ? Number(m[3].replace(/,/g, '')) : paid;
     }
     // 人傷会社の立替払（人傷保険金額を超える分）は人傷保険金の支払に含まれるので、自賠責の支払からは除く
-    const fromJinsho = /人傷会社の立替払のうち元本 ([\d,]+)円/.exec(note);
+    const fromJinsho = /人(?:身傷害保険|傷)会社の立替払のうち元本 ([\d,]+)円/.exec(note);
     const rest = -a.v - principalInNotes - (fromJinsho ? Number(fromJinsho[1].replace(/,/g, '')) : 0);   // 理由等に出てこない支払（遅延損害金に充当していないもの）は、元本からの控除額＝支払額
     if (rest > 0) payments.push({ type, date: '', amount: rest, ...extra });
   };
