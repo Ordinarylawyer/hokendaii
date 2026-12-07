@@ -108,10 +108,11 @@ export function dropCachedValues(xml) {
 // 共通書式などの .xlsx に書き込み、新しい .xlsx（Uint8Array）を返す
 //   cellsBySheet: { シート名: [{ cell, value }] }
 // シート名 → シートの XML のパス（ないシートは null）
+const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function sheetPath(zip, name) {
   const wb = await zip.file('xl/workbook.xml').async('string');
   const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
-  const sm = new RegExp(`<sheet name="${escXml(name)}"[^>]*r:id="([^"]+)"`).exec(wb);
+  const sm = new RegExp(`<sheet name="${reEsc(escXml(name))}"[^>]*r:id="([^"]+)"`).exec(wb);
   if (!sm) return null;
   const tm = new RegExp(`Id="${sm[1]}"[^>]*Target="([^"]+)"`).exec(rels) || new RegExp(`Target="([^"]+)"[^>]*Id="${sm[1]}"`).exec(rels);
   return tm ? `xl/${tm[1].replace(/^\/?xl\//, '')}` : null;
@@ -141,8 +142,59 @@ export async function nonBlankCells(JSZip, data, cellsBySheet) {
   return out;
 }
 
+// シートを複製する（「名前(2)」のように、元のシートのすぐ後ろに置く）。書式・式・入力規則・印刷範囲はそのまま写す。
+//   プリンターの設定（printerSettings）は写さない（同じ部品を2つのシートで共有できないため）
+async function copySheet(zip, srcName, newName, afterName = srcName) {
+  let wb = await zip.file('xl/workbook.xml').async('string');
+  let rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const srcPath = await sheetPath(zip, srcName);
+  if (!srcPath) return false;
+  const sheetTags = [...wb.matchAll(/<sheet\b[^>]*\/>/g)].map((m) => m[0]);
+  const afterIdx = sheetTags.findIndex((t) => t.includes(`name="${escXml(afterName)}"`));
+  const srcIdx = sheetTags.findIndex((t) => t.includes(`name="${escXml(srcName)}"`));
+  if (afterIdx < 0 || srcIdx < 0) return false;
+  const maxSheetId = Math.max(...sheetTags.map((t) => Number(/sheetId="(\d+)"/.exec(t)[1])));
+  const maxRid = Math.max(...[...rels.matchAll(/Id="rId(\d+)"/g)].map((m) => Number(m[1])));
+  const maxFile = Math.max(...Object.keys(zip.files).map((f) => /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(f)).filter(Boolean).map((m) => Number(m[1])));
+  const rid = `rId${maxRid + 1}`, file = `sheet${maxFile + 1}.xml`;
+  // シートの XML：選択中の印と、プリンターの設定への参照を外す
+  const xml = (await zip.file(srcPath).async('string')).replace(/\stabSelected="1"/g, '').replace(/(<pageSetup\b[^>]*?)\sr:id="[^"]*"/, '$1');
+  zip.file(`xl/worksheets/${file}`, xml);
+  // ブック：シートの一覧に加え、シートごとの名前（印刷範囲など）の番号をずらして写す
+  const insertAt = afterIdx + 1;
+  wb = wb.replace(sheetTags[afterIdx], `${sheetTags[afterIdx]}<sheet name="${escXml(newName)}" sheetId="${maxSheetId + 1}" r:id="${rid}"/>`);
+  const q = (n) => `'${escXml(n).replace(/'/g, "''")}'`;
+  const srcRef = new RegExp(`(?:'${reEsc(escXml(srcName))}'|${reEsc(escXml(srcName))})!`, 'g');
+  const copies = [];
+  wb = wb.replace(/<definedName\b([^>]*)>([^<]*)<\/definedName>/g, (all, attrs, body) => {
+    const m = /localSheetId="(\d+)"/.exec(attrs);
+    if (!m) return all;
+    const id = Number(m[1]);
+    if (id === srcIdx) copies.push(`<definedName${attrs.replace(/localSheetId="\d+"/, `localSheetId="${insertAt}"`)}>${body.replace(srcRef, `${q(newName)}!`)}</definedName>`);
+    return id >= insertAt ? `<definedName${attrs.replace(/localSheetId="\d+"/, `localSheetId="${id + 1}"`)}>${body}</definedName>` : all;
+  });
+  if (copies.length) wb = wb.replace('</definedNames>', `${copies.join('')}</definedNames>`);
+  // 開いたときに表示しているシートの番号もずらす
+  wb = wb.replace(/activeTab="(\d+)"/, (all, n) => (Number(n) >= insertAt ? `activeTab="${Number(n) + 1}"` : all));
+  zip.file('xl/workbook.xml', wb);
+  rels = rels.replace('</Relationships>', `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/${file}"/></Relationships>`);
+  zip.file('xl/_rels/workbook.xml.rels', rels);
+  const ct = await zip.file('[Content_Types].xml').async('string');
+  zip.file('[Content_Types].xml', ct.replace('</Types>', `<Override PartName="/xl/worksheets/${file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`));
+  return true;
+}
+
+// 書き込み先のシートが「名前(n)」（n ≧ 2）で、そのシートがなく、元のシート「名前」があるときは、元のシートを複製して作る
+const COPY_NAME = /^(.*)\((\d+)\)$/;
+
 export async function fillWorkbook(JSZip, data, cellsBySheet) {
   const zip = await JSZip.loadAsync(data);
+  for (const name of Object.keys(cellsBySheet).sort((a, b) => Number(COPY_NAME.exec(a)?.[2] || 0) - Number(COPY_NAME.exec(b)?.[2] || 0))) {
+    const m = COPY_NAME.exec(name);
+    if (!m || Number(m[2]) < 2 || await sheetPath(zip, name) || !await sheetPath(zip, m[1])) continue;
+    const prev = Number(m[2]) === 2 ? m[1] : `${m[1]}(${Number(m[2]) - 1})`;
+    await copySheet(zip, m[1], name, (await sheetPath(zip, prev)) ? prev : m[1]);
+  }
   const wb = await zip.file('xl/workbook.xml').async('string');
   const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
   const missing = [];

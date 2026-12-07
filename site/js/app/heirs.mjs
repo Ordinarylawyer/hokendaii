@@ -5,7 +5,8 @@
 import '../../vendor/souzoku-engine.js';
 
 const SE = () => globalThis.SouzokuEngine;
-export const HEIR_MAX = 8;   // 共通書式の相続等一覧表の列（F〜M）
+export const HEIR_MAX = 40;        // 相続人の上限（共通書式の相続等一覧表は8人ずつシートを複製して書く）
+export const HEIR_PER_SHEET = 8;   // 共通書式の相続等一覧表の列（F〜M）
 export const RELATIONS = ['配偶者', '子', '父母', '兄弟姉妹'];   // 共通書式の続柄の選択肢
 
 export function emptyDeath() {
