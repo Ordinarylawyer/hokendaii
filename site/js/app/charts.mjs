@@ -294,3 +294,57 @@ export function timeline(view) {
   const types = [...new Set(pts.map((p) => p.type).filter(Boolean))];
   return frame(H, body, '元本の残額の推移') + legend([[COLOR.remain, '元本の残額'], ...types.map((t) => [colorOf(t), categoryLabel(t)])]);
 }
+
+// ---------- 物損 ----------
+const PCOLOR = { carIns: '#7d5ba6', opp: COLOR.nini, insured: '#2f8f5b', gap: '#d9c9ec' };
+
+// 物損 1：損害額から請求額までの流れ（pc は property.mjs の computeProperty の結果）
+export function propertyWaterfall(pc) {
+  const rows = [];
+  rows.push({ label: '損害額', from: 0, to: pc.subtotal, color: COLOR.remain, kind: 'total' });
+  let cur = pc.subtotal;
+  if (pc.negligence) { rows.push({ label: `過失相殺（${pc.ratePercent}%）`, from: cur - pc.negligence, to: cur, color: COLOR.negligence }); cur -= pc.negligence; }
+  rows.push({ label: '過失相殺後', from: 0, to: cur, color: COLOR.remain, kind: 'total' });
+  if (pc.insurance.paid) { rows.push({ label: '車両保険金（代位額）', from: cur - pc.insurance.subrogation, to: cur, color: PCOLOR.carIns, tip: `車両保険金 ${yen(pc.insurance.paid)} のうち、保険会社が代位する ${yen(pc.insurance.subrogation)} だけ請求権が減る` }); cur -= pc.insurance.subrogation; }
+  for (const x of pc.paid) { rows.push({ label: short(x.label), from: cur - x.amount, to: cur, color: PCOLOR.opp, tip: `${x.label}：全額を控除 ${yen(x.amount)}` }); cur -= x.amount; }
+  rows.push({ label: '控除後', from: 0, to: cur, color: COLOR.remain, kind: 'total' });
+  if (pc.attorney) { rows.push({ label: '弁護士費用', from: cur, to: cur + pc.attorney, color: COLOR.remain, plus: true }); cur += pc.attorney; rows.push({ label: '物損の請求額', from: 0, to: cur, color: COLOR.remain, kind: 'total' }); }
+  const max = Math.max(1, ...rows.map((r) => r.to));
+  const sx = (v) => LABEL + (Math.max(0, v) / max) * (W - LABEL - RIGHT);
+  let body = '';
+  rows.forEach((row, i) => {
+    const y = 5 + i * ROW;
+    body += text(LABEL - 6, y + 17, row.label, row.kind ? 'lb strong' : 'lb', 'end');
+    body += rect(sx(row.from), y + 4, sx(row.to) - sx(row.from), ROW - 8, row.color, row.tip || `${row.label}：${yen(row.to - row.from)}`);
+    body += text(W - 4, y + 17, (row.kind ? '' : row.plus ? '＋' : '−') + man(row.to - row.from), 'num', 'end');
+  });
+  return frame(rows.length * ROW + 10, body, '物損：損害額から請求額までの流れ') + legend([[COLOR.remain, '損害額・請求額'], [COLOR.negligence, '過失相殺'], ...(pc.insurance.paid ? [[PCOLOR.carIns, '車両保険金のうち保険会社が代位する額']] : []), ...(pc.paid.length ? [[PCOLOR.opp, '相手方の保険金など（全額を控除）']] : [])]);
+}
+
+// 物損 2：車両保険金の充当と代位（裁判基準差額説）。対応する損害・保険金・加害者への請求権を同じ物差しで並べる
+export function propertyInsuranceChart(pc) {
+  const i = pc.insurance;
+  if (!i.paid || !i.coveredTotal) return '';
+  const D = i.coveredTotal, F = i.coveredFault, P = i.paid, S = i.subrogation, A = i.coveredAfter;
+  const toFault = Math.min(P, F);
+  const over = Math.max(0, P - F - S);           // 代位の上限を超えた保険金（対応する損害の過失相殺後の額を超える分）
+  const rows = [
+    { label: '対応する損害', parts: [[0, F, COLOR.negligence, `被保険者の過失割合分：${yen(F)}`], [F, A, COLOR.remain, `過失相殺後（加害者に請求できる額）：${yen(A)}`]], right: man(D) },
+    { label: '車両保険金', parts: [[0, toFault, '#a993c9', `まず過失割合分に充当：${yen(toFault)}`], [toFault, S, PCOLOR.carIns, `残りは保険会社が代位：${yen(S)}`], [toFault + S, over, PCOLOR.gap, `代位の上限を超える部分：${yen(over)}`]], right: man(P) },
+    { label: '請求権（過失相殺後）', parts: [[F, S, PCOLOR.carIns, `保険会社が代位する部分：${yen(S)}`], [F + S, A - S, PCOLOR.insured, `被保険者に残る部分（免責額など保険金で填補されない分）：${yen(A - S)}`]], right: man(A) },
+  ];
+  if (D > P) rows.push({ label: '填補されない損害', parts: [[P, D - P, PCOLOR.insured, `保険金で填補されない損害（免責額・保険金額を超える分など）：${yen(D - P)}`]], right: man(D - P) });
+  const max = Math.max(D, P);
+  const sx = (v) => LABEL + (v / max) * (W - LABEL - RIGHT);
+  let body = '';
+  rows.forEach((row, k) => {
+    const y = 5 + k * (ROW + 4);
+    body += text(LABEL - 6, y + 17, row.label, 'lb', 'end');
+    for (const [from, w, c, tip] of row.parts) body += rect(sx(from), y + 4, sx(from + Math.max(0, w)) - sx(from), ROW - 8, c, tip);
+    body += text(W - 4, y + 17, row.right, 'num', 'end');
+  });
+  // 過失割合分の境目・代位の範囲の境目に目印の線
+  const h = rows.length * (ROW + 4) + 10;
+  for (const v of [F, toFault + S]) body += `<line x1="${sx(v).toFixed(1)}" x2="${sx(v).toFixed(1)}" y1="4" y2="${h - 6}" class="guide"/>`;
+  return frame(h, body, '物損：車両保険金の充当と代位（裁判基準差額説）') + legend([[COLOR.negligence, '被保険者の過失割合分'], ['#a993c9', '保険金のうち過失割合分に充当'], [PCOLOR.carIns, '保険会社が代位'], [PCOLOR.insured, '被保険者に残る（免責額など）'], ...(over ? [[PCOLOR.gap, '代位の上限を超える保険金']] : []), [COLOR.remain, '加害者に請求できる額（過失相殺後）']]);
+}

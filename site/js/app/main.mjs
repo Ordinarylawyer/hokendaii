@@ -13,7 +13,7 @@ import { buildListSheets } from './sheet.mjs';
 import { listHtml } from './listview.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
-import { esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
+import { propertyWaterfall, propertyInsuranceChart, esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
 
 const REPO = 'https://github.com/Ordinarylawyer/hokendaii';
 let state = emptyState();
@@ -1109,6 +1109,10 @@ function propertyResult() {
     ${pc.attorney ? row('弁護士費用', yen(pc.attorney)) : ''}
     ${row('物損の請求額', yen(pc.total), 'total')}
   </tbody></table>
+  <div class="charts">
+    <figure><figcaption>物損 1 損害額から請求額まで</figcaption>${propertyWaterfall(pc)}</figure>
+    ${(() => { const c = propertyInsuranceChart(pc); return c ? `<figure><figcaption>物損 2 車両保険金の充当と代位（裁判基準差額説。対応する損害：${esc(pc.insurance.labels.join('・'))}）</figcaption>${c}</figure>` : ''; })()}
+  </div>
   <p class="hint">物損は人身損害と別に計算しています（遅延損害金は計算していません）。入力と内訳は「共通書式に沿った入力・書き出し」の画面の「物損」にあります。${pc.insurance.paid ? `${esc(insuranceText(pc))}。` : ''}</p>`;
 }
 
