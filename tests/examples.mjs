@@ -67,6 +67,18 @@ t('年金を減額の前に控除（U9 案A）と後に控除（案B）。自賠
   s.options.U9 = 'B';
   assert.equal(run(s).r.principal, 13899528 - 2400000);
 });
+t('自賠責の充当の方法による違い（設例の説明の数字）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-jibai'));
+  assert.equal(s.options.application, 'principal_waive', '設例は初期値の元本充当＋遅延損害金免除');
+  const by = (a) => { s.options.application = a; const v = run(s); return { ...v.r, victimTotal: v.victimTotal }; };
+  const w = by('principal_waive');
+  assert.deepEqual([w.principal, w.unpaidInterest, w.victimTotal], [2750000, 164773, 3189773]);
+  const l = by('legal');
+  assert.deepEqual([l.interestPaid, l.principal, l.unpaidInterest, l.attorney, l.victimTotal], [130890, 2880890, 64879, 288089, 3233858]);   // 350万円 × 3% × 455日 / 365 ＝ 130,890円
+  const p = by('principal_plus_interest');
+  assert.deepEqual([p.principal, p.unpaidInterest, p.victimTotal], [2750000, 192821, 3245868]);   // 75万円 × 3% × 455日 / 365 ＝ 28,047円 を含む
+});
+
 t('費目拘束：労災の給付は対応する費目を超えて引かない', () => {
   const v = run(stateFromExample(EXAMPLES.find((e) => e.id === 'common-himoku')));
   const [ryoyo, kyugyo] = v.r.subrogation;

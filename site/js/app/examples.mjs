@@ -27,6 +27,27 @@ export const EXAMPLES = [
     expect: { afterNegligence: 1728000, interestPaid: 0, principal: 928000, unpaidInterest: 43857, attorney: 92800 },   // 手計算で確かめた値（92万8000円 × 3% × 575日 / 365 ＝ 43,857円）
   },
   {
+    id: 'common-jibai',
+    group: 'common',
+    title: '自賠責の被害者請求・充当の方法による違い（後遺障害14級）',
+    note: '架空の事例です。治療費は加害者の任意保険会社が病院に直接払い（50万円）、後遺障害（14級）の分は被害者請求で自賠責から75万円を受けています。自賠責の支払の充当は、初期値の「元本充当＋遅延損害金免除」（自賠責の支払を元本から引き、その部分の遅延損害金は請求しない。共通書式も自賠責の支払を元本から引く式になっています）で計算しています。3つの充当方法のうち、判例の充当方法は「法定充当」で、自賠責保険金は支払日までの遅延損害金に先に充当されます（最判平成16年12月20日・集民215号987頁。判決当時の民法491条1項、現行の民法489条1項）。残りの2つ（元本充当＋確定遅延損害金、元本充当＋遅延損害金免除）は判例の充当方法ではありません。判例どおりに計算するときは、計算方法の欄の「自賠責の充当」か、支払の行の「充当」で「法定充当」を選びます。この事例では、元本充当＋遅延損害金免除なら残元本275万円・遅延損害金16万4773円（請求額318万9773円）、法定充当なら自賠責のうち13万0890円が遅延損害金に充当されて残元本288万0890円・遅延損害金6万4879円（請求額323万3858円）、元本充当＋確定遅延損害金なら残元本275万円・遅延損害金19万2821円（自賠責75万円に対する支払日までの確定遅延損害金2万8047円を含む。請求額324万5868円）になります（いずれも弁護士費用は残元本の1割）。',
+    state: st({
+      basic: { accidentDate: '2024-04-01', ratePercent: '', endDate: '2026-03-31', predispositionPercent: '', negligencePercent: '' },
+      damages: [
+        { group: 'medical', label: '治療費', amount: '500000' },
+        { group: 'kyugyo', label: '休業損害', amount: '300000' },
+        { group: 'ippitsu', label: '後遺障害逸失利益（14級）', amount: '1200000' },
+        { group: 'solatium', label: '傷害慰謝料・後遺障害慰謝料', amount: '2000000' },
+      ],
+      payments: [
+        { date: '2024-09-30', type: 'nini', amount: '500000', application: '', note: '治療費（病院へ直接払い）' },
+        { date: '2025-06-30', type: 'jibai', amount: '750000', application: '', note: '後遺障害（14級）の被害者請求' },
+      ],
+      options: { application: 'principal_waive', attorneyMode: 'rate', attorneyPercent: '10' },
+    }),
+    expect: { afterNegligence: 4000000, interestPaid: 0, principal: 2750000, unpaidInterest: 164773, attorney: 275000 },   // 手計算で確かめた値（275万円 × 3% × 729日 / 365 ＝ 164,773円）
+  },
+  {
     id: 'common-himoku',
     group: 'common',
     title: '労災の給付が費目を超える事例（費目拘束）',
