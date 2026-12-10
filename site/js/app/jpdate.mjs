@@ -12,7 +12,7 @@ const half = (s) => String(s ?? '').replace(/[０-９Ａ-Ｚａ-ｚ．／－]/g,
 const pad = (n) => String(n).padStart(2, '0');
 const valid = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
 
-// 文字 → { iso } か { error }。空なら { iso: '' }
+// 文字 → { iso }（元号を直したときは note も）か { error }。空なら { iso: '' }
 export function parseJpDate(text) {
   const s = half(text);
   if (!s) return { iso: '' };
@@ -29,7 +29,11 @@ export function parseJpDate(text) {
   const [y, mo, d] = [era[2] + n - 1, Number(m[3]), Number(m[4])];
   if (!n || !valid(y, mo, d)) return { error: 'ない日付です。' };
   const iso = `${y}-${pad(mo)}-${pad(d)}`;
-  if (iso < era[3] || iso > era[4]) return { error: `${era[0]}${m[2]}年${mo}月${d}日は${era[0]}の期間の外です。` };
+  // 改元をまたいだ書き方（平成31年5月1日・令和元年4月30日など）は、同じ日を正しい元号に直して読む
+  if (iso < era[3] || iso > era[4]) {
+    if (iso < ERAS[ERAS.length - 1][3]) return { error: '明治改元より前の日付は入れられません。' };
+    return { iso, note: `${era[0]}${m[2]}年${mo}月${d}日は${jpDate(iso)}として読みました。` };
+  }
   return { iso };
 }
 

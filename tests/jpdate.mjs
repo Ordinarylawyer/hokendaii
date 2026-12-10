@@ -24,11 +24,19 @@ t('西暦の書き方も読む', () => {
 
 t('ない日付・元号の期間の外・読めない文字はエラー', () => {
   assert.ok(parseJpDate('R7.2.30').error);
-  assert.match(parseJpDate('H31.5.1').error, /平成の期間の外/);
-  assert.match(parseJpDate('R1.4.30').error, /令和の期間の外/);
-  assert.ok(parseJpDate('S64.1.8').error);
+  assert.ok(parseJpDate('M1.1.1').error);
   assert.ok(parseJpDate('2025-13-01').error);
   assert.ok(parseJpDate('あした').error);
+});
+
+t('改元をまたいだ書き方は、正しい元号に直して読む', () => {
+  assert.deepEqual(parseJpDate('H31.5.1'), { iso: '2019-05-01', note: '平成31年5月1日は令和元年5月1日として読みました。' });
+  assert.equal(jpDate(iso('H31.5.1')), '令和元年5月1日');
+  assert.equal(iso('平成32年1月1日'), '2020-01-01');
+  assert.equal(iso('R1.4.30'), '2019-04-30');
+  assert.equal(jpDate(iso('R1.4.30')), '平成31年4月30日');
+  assert.equal(jpDate(iso('S64.1.8')), '平成元年1月8日');
+  assert.equal(parseJpDate('R7.4.1').note, undefined);
 });
 
 t('元号で見せる', () => {

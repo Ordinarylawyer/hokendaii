@@ -1529,7 +1529,7 @@ function onInput(e) {
   if (el.dataset.date || el.dataset.month) {
     const r = (el.dataset.date ? parseJpDate : parseJpMonth)(el.value);
     el.classList.toggle('bad', !!r.error);
-    el.title = r.error || '';
+    el.title = r.error || r.note || '';
     if (r.error) return;                                    // 読めない間は、前の値のまま
     setPath(path, r.iso);
     if (e.type === 'change') el.value = (el.dataset.date ? jpDate : jpMonth)(r.iso);   // 元号の書き方にそろえて見せる
