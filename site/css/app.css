@@ -115,7 +115,7 @@ table.rows.grid td.w4 input { min-width: 3.5em; width: 4.5em; }
 table.rows.grid td.w5 input, table.rows.grid td.w5 select { min-width: 4.5em; width: 5.5em; }
 table.rows.grid td.w6 input { min-width: 5em; width: 6.5em; }
 table.rows.grid td.w7 input { min-width: 6em; width: 7.5em; }
-table.rows.grid input[type="date"], table.rows.grid input[type="month"] { min-width: 9.5em; }
+table.rows.grid input.jdate { min-width: 9.5em; }
 table.rows.grid td.n { text-align: right; white-space: nowrap; }
 .inl { display: flex; gap: 4px; align-items: center; }
 .inl input { width: 6em; min-width: 4em; }
@@ -188,7 +188,7 @@ details.wage { border: 1px solid #d6e0ea; border-radius: 8px; padding: 6px 10px;
 details.wage > summary { cursor: pointer; font-weight: 600; color: var(--navy); font-size: 14px; }
 /* 事故の日と時刻を一行で */
 .inl.dt { flex-wrap: wrap; }
-.inl.dt input[type="date"] { flex: 1 1 10.5em; width: auto; min-width: 10.5em; }
+.inl.dt input.jdate { flex: 1 1 10.5em; width: auto; min-width: 10.5em; }
 .inl.dt input[type="time"] { flex: 1 0 6.5em; width: auto; min-width: 6.5em; }
 
 /* このアプリについて（ページ下部の静的な説明と、一覧サイトへのリンク） */
@@ -198,3 +198,4 @@ details.wage > summary { cursor: pointer; font-weight: 600; color: var(--navy); 
 .site-about ul { padding-left: 1.4em; }
 .site-about .site-about-more { margin-top: 10px; font-weight: bold; }
 @media print { .site-about { display: none !important; } }
+input.jdate.bad { border-color: var(--err); background: #fdf1f0; }

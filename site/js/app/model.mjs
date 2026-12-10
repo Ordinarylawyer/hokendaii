@@ -23,8 +23,10 @@ export function emptyState() {
     payments: [],
     options: {
       ...pick(DEFAULT_OPTIONS, ['U1', 'U2', 'U6', 'U9', 'U10', 'application', 'dayCount', 'rounding']),
-      // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）。
-      // 自賠責は options.application（初期値は法定充当）
+      // 自賠責の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（共通書式での実務の扱いに合わせる）。
+      //   判例（最判平成16年12月20日）どおりの法定充当は、計算方法の「自賠責の充当（初期値）」か、支払ごとの「充当の方法」で選ぶ
+      application: 'principal_waive',
+      // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）
       applicationNini: 'principal_waive',
       U8: 'A', U11: 'A', U12: 'A', U13: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
@@ -462,6 +464,8 @@ export function stateFromExample(ex) {
   const s = emptyState();
   const e = ex.state;
   Object.assign(s.basic, e.basic || {});
+  // 設例・判例の再現は、自賠責を判例どおりの法定充当で計算する（設例で別に指定したときはそれによる）
+  s.options.application = 'legal';
   Object.assign(s.options, e.options || {});
   Object.assign(s.recovery, e.recovery || {});
   s.meta.title = ex.title;
