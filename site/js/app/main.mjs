@@ -15,6 +15,7 @@ import { buildListSheets } from './sheet.mjs';
 import { listHtml } from './listview.mjs';
 import { EXAMPLES } from './examples.mjs';
 import { pct, wareki, nextDay } from './format.mjs';
+import { parseJpDate, parseJpMonth, jpDate, jpMonth } from './jpdate.mjs';
 import { propertyWaterfall, propertyInsuranceChart, esc, yen, waterfall, byGroup, subrogationChart, capChart, timeline, shortLabel, colorOf, swatch, formulaText, orderFlow } from './charts.mjs';
 
 const REPO = 'https://github.com/Ordinarylawyer/hokendaii';
@@ -74,6 +75,10 @@ let screen = 'main';
 
 const getPath = (path) => path.split('.').reduce((o, k) => (o === null || o === undefined ? o : o[k]), state);
 const inp = (path, attrs = '') => `<input data-path="${path}" value="${esc(getPath(path) ?? '')}"${attrs}>`;
+// 日付は元号でも西暦でも入れられる文字の欄（令和7年4月1日・R7.4.1・2025-04-01）。値は 'YYYY-MM-DD' で持つ
+const DATE_PH = 'R7.4.1／2025-04-01';
+const dateIn = (path, attrs = '') => `<input data-path="${path}" data-date="1" class="jdate" value="${esc(jpDate(getPath(path) ?? ''))}" placeholder="${DATE_PH}" autocomplete="off"${attrs}>`;
+const monthIn = (path, attrs = '') => `<input data-path="${path}" data-month="1" class="jdate" value="${esc(jpMonth(getPath(path) ?? ''))}" placeholder="R7.4／2025-04" autocomplete="off"${attrs}>`;
 const numIn = (path, label, extra = '') => inp(path, ` inputmode="numeric" class="num" aria-label="${esc(label)}"${extra}`);
 const sel = (path, options, label, extra = '') => {
   const cur = getPath(path) ?? '';
@@ -93,8 +98,8 @@ function rowsTable(list, cols, { max, add }) {
     const ph = off && c.offPh ? ` placeholder="${esc(c.offPh)}"` : phv ? ` placeholder="${esc(phv)}"` : '';
     const ex = `${off ? ' disabled' : ''}${c.rerender ? ' data-rerender="1"' : ''}`;
     if (c.type === 'num') return numIn(path, c.label, ph + ex);
-    if (c.type === 'date') return inp(path, ` type="date" aria-label="${esc(c.label)}"${ex}`);
-    if (c.type === 'month') return inp(path, ` type="month" aria-label="${esc(c.label)}"${ex}`);
+    if (c.type === 'date') return dateIn(path, ` aria-label="${esc(c.label)}"${ex}`);
+    if (c.type === 'month') return monthIn(path, ` aria-label="${esc(c.label)}"${ex}`);
     if (c.type === 'select') return sel(path, c.options, c.label, ex);
     if (c.type === 'check') return `<label class="check inline"><input type="checkbox" data-path="${path}"${getPath(path) ? ' checked' : ''}${ex}> ${esc(c.text || '')}</label>`;
     if (c.type === 'calc') return calc(c.calc(i));
@@ -107,6 +112,14 @@ function rowsTable(list, cols, { max, add }) {
   ${add === null ? '' : rows.length < max ? `<button class="btn small" data-act="addRow" data-list="${list}">＋ ${esc(add)}</button>` : `<p class="hint">共通書式の行数（${max} 行）までです。</p>`}`;
 }
 
+// 医療機関の候補：治療経過・治療費・通院交通費に一度入れた医療機関を、どの医療機関の欄でも選べるようにする
+const HOSP_PATH = /^(case\.treatments\.\d+\.name|detail\.(bills|transport)\.\d+\.hospital)$/;
+const hospNames = () => [...new Set([
+  ...state.case.treatments.map((t) => t.name), ...state.detail.bills.map((x) => x.hospital), ...(state.detail.transport || []).map((x) => x.hospital),
+].map((h) => String(h ?? '').trim()).filter(Boolean))];
+const hospOptions = () => hospNames().map((h) => `<option value="${esc(h)}">`).join('');
+const refreshHosp = () => { const dl = $('#hosp-list'); if (dl) dl.innerHTML = hospOptions(); };
+
 function renderForm() {
   lastRelevant = [...relevantIssueIds(state)].sort().join(',');
   document.querySelector('.layout').classList.toggle('wide', screen === 'kyotsu');
@@ -114,7 +127,7 @@ function renderForm() {
   const body = screen === 'main'
     ? secExample() + secBasic() + secDamages() + secDeath() + secPropertySimple() + secPayments() + secJinsho() + secIssues() + secMethod() + secRecovery() + secListMain()
     : secKyotsuTop() + secCase() + secBills() + secDetailDamages() + secProperty() + secKyotsu();
-  $('#form').innerHTML = nav + body;
+  $('#form').innerHTML = nav + body + `<datalist id="hosp-list">${hospOptions()}</datalist>`;
   updateCalc();
 }
 
@@ -134,8 +147,8 @@ function secBasic() {
   return `<section class="card">
     <h2>基本</h2>
     <div class="grid2">
-      <label>事故日時<span class="inl dt"><input type="date" data-path="basic.accidentDate" value="${esc(b.accidentDate)}" required aria-label="事故日"><input type="time" data-path="case.time" value="${esc(state.case.time)}" aria-label="事故の時刻（空欄可）"></span></label>
-      <label>計算の基準日（遅延損害金をここまで計算。空欄可）<input type="date" data-path="basic.endDate" value="${esc(b.endDate)}"></label>
+      <label>事故日時<span class="inl dt">${dateIn(`basic.accidentDate`, ` required aria-label="事故日"`)}<input type="time" data-path="case.time" value="${esc(state.case.time)}" aria-label="事故の時刻（空欄可）"></span></label>
+      <label>計算の基準日（遅延損害金をここまで計算。空欄可）${dateIn(`basic.endDate`, ``)}</label>
       <label>遅延損害金の利率（%）<input data-path="basic.ratePercent" inputmode="decimal" value="${esc(b.ratePercent)}" placeholder="${auto === null ? '入れてください' : `空欄なら事故日の法定利率 ${pct(auto)}`}" id="rate-input"></label>
       <label>被害者の過失割合（%）<input data-path="basic.negligencePercent" inputmode="decimal" value="${esc(b.negligencePercent)}" placeholder="0"></label>
       <label>素因減額（%）<input data-path="basic.predispositionPercent" inputmode="decimal" value="${esc(b.predispositionPercent)}" placeholder="0"></label>
@@ -146,7 +159,6 @@ function secBasic() {
 
 function secCase() {
   const k = state.case;
-  const hosp = [...new Set([...k.treatments.map((t) => t.name), ...state.detail.bills.map((x) => x.hospital)].filter(Boolean))];
   return `<section class="card" id="k-case">
     <h2>事件・当事者</h2>
     <div class="grid2">
@@ -159,7 +171,7 @@ function secCase() {
   <section class="card">
     <h2>事故の発生</h2>
     <div class="grid2">
-      <label>日時<span class="inl dt"><input type="date" data-path="basic.accidentDate" value="${esc(state.basic.accidentDate)}" aria-label="事故日"><input type="time" data-path="case.time" value="${esc(k.time)}" aria-label="事故の時刻"></span></label>
+      <label>日時<span class="inl dt">${dateIn(`basic.accidentDate`, ` aria-label="事故日"`)}<input type="time" data-path="case.time" value="${esc(k.time)}" aria-label="事故の時刻"></span></label>
       <label>証拠<input data-path="case.evidence" value="${esc(k.evidence)}" placeholder="甲1"></label>
     </div>
     <label>場所<input data-path="case.place" value="${esc(k.place)}"></label>
@@ -181,18 +193,17 @@ function secCase() {
   <section class="card">
     <h2>受傷内容・治療経過</h2>
     <div class="grid2">
-      <label>生年月日<input type="date" data-path="case.birth" value="${esc(k.birth)}"></label>
+      <label>生年月日${dateIn(`case.birth`, ``)}</label>
       <label>職業<input data-path="case.job" value="${esc(k.job)}"></label>
     </div>
     <label>傷病名<input data-path="case.injury" value="${esc(k.injury)}"></label>
-    <datalist id="hosp-list">${hosp.map((h) => `<option value="${esc(h)}">`).join('')}</datalist>
     ${rowsTable('case.treatments', [
       { key: 'name', label: '医療機関等', list: 'hosp-list' }, { key: 'kind', label: '入院/通院', type: 'select', options: ['入院', '通院'], w: 5 },
       { key: 'start', label: '開始', type: 'date' }, { key: 'end', label: '終了', type: 'date' },
     ], { max: MAX.treatments, add: '治療経過を足す' })}
     <div class="grid2">
       <label>区分${sel('case.fixedLabel', ['症状固定日', '死亡日'], '区分')}</label>
-      <label>${esc(k.fixedLabel || '症状固定日')}<input type="date" data-path="case.fixedDate" value="${esc(k.fixedDate)}"></label>
+      <label>${esc(k.fixedLabel || '症状固定日')}${dateIn(`case.fixedDate`, ``)}</label>
     </div>
     <p class="hint">症状固定時（死亡時）の年齢 ${calc('fixedAge')}（逸失利益の始期。共通書式と同じく満年齢）</p>
   </section>
@@ -218,9 +229,7 @@ const sourceSelect = () => `<label>損害額の入れ方<select data-path="detai
 
 function secBills() {
   const d = state.detail;
-  const hosp = [...new Set([...state.case.treatments.map((t) => t.name), ...d.bills.map((x) => x.hospital)].filter(Boolean))];
-  return `<datalist id="hosp-list">${hosp.map((h) => `<option value="${esc(h)}">`).join('')}</datalist>
-  <section class="card" id="k-bills">
+  return `<section class="card" id="k-bills">
     <h2>治療費・文書料（医療機関・月ごと）</h2>
     ${rowsTable('detail.bills', [
       { key: 'hospital', label: '医療機関', list: 'hosp-list' }, { key: 'ym', label: '年月', type: 'month' },
@@ -357,7 +366,7 @@ function secDeath() {
     <p class="hint">上の「損害（費目ごと）」と既払金は、被相続人（亡くなった被害者）の分として入れます。相続人ごとに、その損害と既払金を相続分で費目ごとに分け、固有の損害（遺族固有の慰謝料など。民法711条）と、その相続人だけが受けた給付（遺族年金など）を加えて計算し直します（民法896条）。遅延損害金・充当・主文も相続人ごとです。</p>
     <div class="grid2">
       <label>被相続人（被害者）<input data-path="death.decedent" value="${esc(d.decedent)}" placeholder="氏名"></label>
-      <label>死亡日<input type="date" data-path="death.deathDate" value="${esc(d.deathDate)}"></label>
+      <label>死亡日${dateIn(`death.deathDate`, ``)}</label>
     </div>
     <div class="szload">
       <label>相続関係説明図等メーカーの JSON から相続人を取り込む<input type="file" id="sz-file" accept=".json,application/json"></label>
@@ -597,7 +606,7 @@ function secDetailDamages() {
   <section class="card" id="k-passive">
     <h2>休業損害</h2>
     <div class="scroll"><table class="rows grid"><thead><tr><th></th><th>始期</th><th>終期</th><th>日額（円）</th><th>日数の数え方</th><th>日数</th><th>割合（%）</th><th>金額</th></tr></thead><tbody>
-    ${d.kyugyo.periods.map((p, i) => `<tr><th>期間${i + 1}</th><td class="n">${calc(`ky.${i}.start`)}</td><td>${inp(`detail.kyugyo.periods.${i}.end`, ' type="date" aria-label="終期"')}</td>
+    ${d.kyugyo.periods.map((p, i) => `<tr><th>期間${i + 1}</th><td class="n">${calc(`ky.${i}.start`)}</td><td>${dateIn(`detail.kyugyo.periods.${i}.end`, ' aria-label="終期"')}</td>
       <td class="n">${numIn(`detail.kyugyo.periods.${i}.daily`, '日額')}</td><td>${sel(`detail.kyugyo.periods.${i}.mode`, ['休業期間', '休業日数'], '日数の数え方')}</td>
       <td class="n w4">${numIn(`detail.kyugyo.periods.${i}.days`, '休業日数', ' placeholder="期間から"')}${calc(`ky.${i}.days`)}</td><td class="n w4">${numIn(`detail.kyugyo.periods.${i}.rate`, '割合')}</td><td class="n">${calc(`ky.${i}.amount`)}</td></tr>`).join('')}
     </tbody></table></div>
@@ -638,7 +647,7 @@ function secPayments() {
       const b2 = BENEFITS[p.type];
       return `<div class="pay">
       <div class="grid3">
-        <label>支払日<input type="date" data-path="payments.${i}.date" value="${esc(p.date)}"></label>
+        <label>支払日${dateIn(`payments.${i}.date`, ``)}</label>
         <label class="wide">${swatch(colorOf(p.type))}種類<select data-path="payments.${i}.type" data-rerender="1">${PAY_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((k) => opt(k, BENEFITS[k].label, p.type)).join('')}</optgroup>`).join('')}</select></label>
         <label>金額（円）<input data-path="payments.${i}.amount" inputmode="numeric" class="num" value="${esc(p.amount)}"></label>
       </div>
@@ -694,7 +703,7 @@ function secMethod() {
     <h2>計算方法</h2>
     <label>自賠責の充当（初期値）<select data-path="options.application" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.application)).join('')}</select></label>
     <label>任意保険の内払の充当（初期値）<select data-path="options.applicationNini" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.applicationNini)).join('')}</select></label>
-    <p class="hint">自賠責の支払は、遅延損害金から先に充当します（最判平成16年12月20日、民法489条1項）。任意保険の内払は、元本に充当し、その部分の遅延損害金を免除する黙示の合意を認める扱いを初期値にしています（最判平成22年9月13日の事案では、この合意が前提とされています）。合意があったかどうかは事実認定の問題なので、法定充当に切り替えられます。支払ごとにも選べます。</p>
+    <p class="hint">自賠責の支払は、初期値では元本に充当し、充当額の遅延損害金は請求しない扱いにしています（共通書式での実務の扱いに合わせたもの）。判例どおり遅延損害金から先に充当する（最判平成16年12月20日、民法489条1項）ときは「法定充当」を選んでください（設例・判例の再現は法定充当で計算しています）。任意保険の内払は、元本に充当し、その部分の遅延損害金を免除する黙示の合意を認める扱いを初期値にしています（最判平成22年9月13日の事案では、この合意が前提とされています）。合意があったかどうかは事実認定の問題なので、法定充当に切り替えられます。支払ごとにも選べます。</p>
     <label>遅延損害金の日数の数え方<select data-path="options.dayCount">${Object.entries(DAYCOUNT).map(([k, v]) => opt(k, v, o.dayCount)).join('')}</select></label>
     <label>素因減額・過失相殺の円未満<select data-path="options.rounding">${opt('round', '四捨五入', o.rounding)}${opt('floor', '切り捨て', o.rounding)}</select></label>
     <div class="grid2">
@@ -1517,6 +1526,23 @@ function onInput(e) {
   const el = e.target;
   const path = el.dataset.path;
   if (!path) return;
+  if (el.dataset.date || el.dataset.month) {
+    const r = (el.dataset.date ? parseJpDate : parseJpMonth)(el.value);
+    el.classList.toggle('bad', !!r.error);
+    el.title = r.error || r.note || '';
+    if (r.error) return;                                    // 読めない間は、前の値のまま
+    setPath(path, r.iso);
+    if (e.type === 'change') el.value = (el.dataset.date ? jpDate : jpMonth)(r.iso);   // 元号の書き方にそろえて見せる
+    if (path === 'basic.accidentDate') {
+      const auto = legalRate(r.iso);
+      const ri = $('#rate-input');
+      if (ri) ri.placeholder = auto === null ? '入れてください' : `空欄なら事故日の法定利率 ${pct(auto)}`;
+    }
+    if (e.type === 'change' && el.dataset.rerender) renderForm();
+    recompute();
+    return;
+  }
+  if (HOSP_PATH.test(path) && e.type === 'change') { setPath(path, el.value); refreshHosp(); recompute(); return; }
   setPath(path, el.dataset.cover ? (el.checked ? 'yes' : 'no') : el.type === 'checkbox' ? el.checked : el.dataset.bool ? el.value === 'true' : el.value);
   if (path.startsWith('options.U')) {
     const d = el.closest('details.issue');
@@ -1699,6 +1725,12 @@ document.addEventListener('DOMContentLoaded', () => {
   initPayHints();
   const form = $('#form');
   form.addEventListener('input', onInput);
+  // 医療機関の欄は、空のままクリックすると、入れたことのある医療機関の一覧を開く（対応しないブラウザでは、文字を入れると候補が出る）
+  form.addEventListener('click', (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement) || el.getAttribute('list') !== 'hosp-list' || el.value || !hospNames().length) return;
+    try { el.showPicker?.(); } catch { /* 開けないときは、文字を入れると候補が出る */ }
+  });
   $('#result').addEventListener('change', (e) => { if (e.target.dataset.path) onInput(e); });   // 結果の欄の中の選択（人傷会社の請求額の U8 など）
   form.addEventListener('toggle', (e) => {
     const w = e.target.dataset?.wage; if (w) { if (e.target.open) wageOpen.add(w); else wageOpen.delete(w); }
