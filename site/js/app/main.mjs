@@ -60,6 +60,12 @@ const APPLICATION = {
   principal_plus_interest: '元本に充当し、充当額の事故日から支払日までの遅延損害金を別に請求',
   principal_waive: '元本に充当し、充当額の遅延損害金は請求しない',
 };
+// 自賠責の選択肢には、どれが判例（最判平成16年12月20日）の充当方法かを書く
+const APPLICATION_JIBAI = {
+  legal: '法定充当（遅延損害金 → 元本）＝判例（最判平成16年12月20日）の充当方法',
+  principal_plus_interest: `${APPLICATION.principal_plus_interest}（判例とは異なる）`,
+  principal_waive: `${APPLICATION.principal_waive}（判例とは異なる。共通書式での実務の扱い）`,
+};
 const DAYCOUNT = {
   days_excl: '日数 ÷ 365（始期を含まない）',
   days_incl: '日数 ÷ 365（始期を含む）',
@@ -651,7 +657,7 @@ function secPayments() {
         <label class="wide">${swatch(colorOf(p.type))}種類<select data-path="payments.${i}.type" data-rerender="1">${PAY_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((k) => opt(k, BENEFITS[k].label, p.type)).join('')}</optgroup>`).join('')}</select></label>
         <label>金額（円）<input data-path="payments.${i}.amount" inputmode="numeric" class="num" value="${esc(p.amount)}"></label>
       </div>
-      ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${APPLICATION[p.type === 'nini' ? o.applicationNini : o.application]}）`, p.application)}${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
+      ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${(p.type === 'nini' ? APPLICATION : APPLICATION_JIBAI)[p.type === 'nini' ? o.applicationNini : o.application]}）`, p.application)}${Object.entries(p.type === 'nini' ? APPLICATION : APPLICATION_JIBAI).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
       ${deathActive(state) ? `<label>受取人（死亡事案）<select data-path="payments.${i}.heir" data-rerender="1">${opt('', '被相続人の分（相続分で分ける）', p.heir || '')}${state.death.heirs.map((h) => opt(h.key, `${h.name || h.key}だけ（${['pension', 'rosai_izoku'].includes(p.type) ? '受給権者。逸失利益の相続分から控除' : 'その相続人の分から控除'}）`, p.heir || '')).join('')}</select></label>` : ''}
       ${p.type === 'nini' ? `<label>共通書式の欄<select data-path="payments.${i}.niniKind">${opt('treatment', '任意保険金（治療費）', p.niniKind)}${opt('other', '任意保険金（その他）', p.niniKind)}</select></label>` : ''}
       ${PAY_HINT[p.type] && state.payments.findIndex((q) => q.type === p.type) === i ? `<p class="hint">${PAY_HINT[p.type]}</p>` : ''}
@@ -701,9 +707,9 @@ function secMethod() {
   const o = state.options;
   return `<section class="card">
     <h2>計算方法</h2>
-    <label>自賠責の充当（初期値）<select data-path="options.application" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.application)).join('')}</select></label>
+    <label>自賠責の充当（初期値）<select data-path="options.application" data-rerender="1">${Object.entries(APPLICATION_JIBAI).map(([k, v]) => opt(k, v, o.application)).join('')}</select></label>
     <label>任意保険の内払の充当（初期値）<select data-path="options.applicationNini" data-rerender="1">${Object.entries(APPLICATION).map(([k, v]) => opt(k, v, o.applicationNini)).join('')}</select></label>
-    <p class="hint">自賠責の支払は、初期値では元本に充当し、充当額の遅延損害金は請求しない扱いにしています（共通書式での実務の扱いに合わせたもの）。判例どおり遅延損害金から先に充当する（最判平成16年12月20日、民法489条1項）ときは「法定充当」を選んでください（設例・判例の再現は法定充当で計算しています）。任意保険の内払は、元本に充当し、その部分の遅延損害金を免除する黙示の合意を認める扱いを初期値にしています（最判平成22年9月13日の事案では、この合意が前提とされています）。合意があったかどうかは事実認定の問題なので、法定充当に切り替えられます。支払ごとにも選べます。</p>
+    <p class="hint">自賠責の支払の充当について、判例は「法定充当」です。自賠責保険金は、支払時の元本と遅延損害金の全部を消滅させるに足りないときは、まず事故日から支払日までの遅延損害金に充当されます（${caseLink('H16-12-20')}。判決当時の民法491条1項、現行の民法489条1項）。「元本充当＋確定遅延損害金」と「元本充当＋遅延損害金を請求しない」は、判例の充当方法ではありません。このうち後者を初期値にしています（共通書式での実務の扱いに合わせたもの。共通書式は自賠責の支払を元本から引く式になっています）。判例どおりに計算するときは「法定充当」を選んでください（設例・判例の再現は、設例「自賠責の被害者請求・充当の方法による違い」を除き、法定充当で計算しています）。任意保険の内払は、元本に充当し、その部分の遅延損害金を免除する黙示の合意を認める扱いを初期値にしています（最判平成22年9月13日の事案では、この合意が前提とされています）。合意があったかどうかは事実認定の問題なので、法定充当に切り替えられます。支払ごとにも選べます。</p>
     <label>遅延損害金の日数の数え方<select data-path="options.dayCount">${Object.entries(DAYCOUNT).map(([k, v]) => opt(k, v, o.dayCount)).join('')}</select></label>
     <label>素因減額・過失相殺の円未満<select data-path="options.rounding">${opt('round', '四捨五入', o.rounding)}${opt('floor', '切り捨て', o.rounding)}</select></label>
     <div class="grid2">
