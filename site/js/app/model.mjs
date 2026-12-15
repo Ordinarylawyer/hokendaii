@@ -8,7 +8,7 @@ import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 import { emptyProperty, TOTAL_LOSS_MODES, propertyInUse, PROP_KINDS, propertyOf } from './property.mjs';
 import { emptyDeath, HEIR_SHAPE, HEIR_MAX, deathActive, heirState, estateState, shareCheck, parseShare, byShare } from './heirs.mjs';
 
-export const VERSION = 1;
+export const VERSION = 2;   // 2：U8 の初期値を案B に（最判令和8年12月15日）
 
 export function emptyState() {
   return {
@@ -28,7 +28,7 @@ export function emptyState() {
       application: 'principal_waive',
       // 任意保険の内払の充当の初期値：元本に充当し、充当額の遅延損害金は請求しない（元本充当・遅延損害金免除の黙示の合意を認める扱い）
       applicationNini: 'principal_waive',
-      U8: 'A', U11: 'A', U12: 'A', U13: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
+      U8: 'B', U11: 'A', U12: 'A', U13: 'A', attorneyMode: 'none', attorneyPercent: '10', attorneyAmount: '',
     },
     recovery: { jibaiKind: 'none', jibaiLimit: '', jibaiAlreadyPaid: '', fund: '' },
     case: emptyCase(),
@@ -237,7 +237,7 @@ const POSITION = {
   U1: { A: '労災の休業・障害の給付は消極損害全体から控除', B: '労災の休業・障害の給付は対象期間・費目に対応する損害からのみ控除' },
   U2: { A: '健康保険・介護保険の給付は過失相殺後の損害額から控除', B: '健康保険・介護保険の給付は過失相殺前の損害額から控除' },
   U6: { A: '健康保険・介護保険の給付は不法行為の時に填補されたものとして計算', B: '健康保険・介護保険の給付は給付の時に填補されたものとして計算' },
-  U8: { A: '人身傷害保険会社が自賠責保険から受領した額は代位請求の額から控除しない', B: '人身傷害保険会社が自賠責保険から受領した額は代位請求の額から控除' },
+  U8: { A: '人身傷害保険会社が自賠責保険から受領した額は代位請求の額から控除しない', B: '人身傷害保険会社が自賠責保険から受領した額は、代位取得した損害賠償請求権の額から控除（最判令和8年12月15日）' },
   U9: { A: '障害基礎年金・障害厚生年金は過失相殺・素因減額の前に控除', B: '障害基礎年金・障害厚生年金は過失相殺・素因減額の後に控除' },
   U10: { A: '労災の療養給付は治療費にのみ充当', B: '労災の療養給付は治療費のほか入院雑費・付添看護費・通院交通費等の療養関連費にも充当' },
   U11: { A: '保険金支払日の翌日から', B: '保険金支払日から', C: '請求日（訴状送達日）の翌日から', D: '事故日から' },
@@ -298,7 +298,7 @@ export function plaintiffClaims(view, state) {
   const out = [{ who: '被害者', amount: r.principal + r.attorney + ((input.endDate ? (r.unpaidInterest ?? r.interestArrears) : r.interestArrears)) + r.fixedInterest, text: victim.text, note: victim.note }];
   const j = r.jinsho;
   if (!j) return out;
-  const u8 = state.options.U8 === 'B' ? 'B' : 'A';
+  const u8 = state.options.U8 === 'A' ? 'A' : 'B';
   const u11 = state.options.U11 || 'A';
   const claim = j.insurerClaim[u8];
   const entries = r.subrogation.filter((s) => s.type === 'jinsho' && s.amount > 0).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.index - a.index));
@@ -377,6 +377,8 @@ export function normalize(obj) {
   for (const k of ['meta', 'basic', 'options', 'recovery']) s[k] = { ...base[k], ...pickKnown(obj[k], base[k]) };
   // 前の版の保存データ（任意保険の初期値の欄がない）は、自賠責と同じ初期値で計算していたので、それに合わせる
   if (obj.options && typeof obj.options === 'object' && !('applicationNini' in obj.options)) s.options.applicationNini = s.options.application;
+  // 版1の保存データの U8 は、判決前の初期値の案A なので、最判令和8年12月15日の案B に直す
+  if (!(Number(obj.version) >= 2) && s.options.U8 === 'A') s.options.U8 = 'B';
   for (const k of ['application', 'applicationNini']) if (!['legal', 'principal_plus_interest', 'principal_waive'].includes(s.options[k])) s.options[k] = base.options[k];
   // 前の版の後遺障害（等級を文字で持つ。主張に「自賠責認定と同じ」と書いたもの）は、選択式の形に直してから読む
   const rawCase = obj.case && typeof obj.case === 'object' ? { ...obj.case } : obj.case;

@@ -84,7 +84,7 @@ export const BENEFITS = {
   kaigo_hoken:      { label: '介護保険 介護給付', group: 'care', timing: 'U6', social: true, order: 'U2', payer: '市町村（介護保険）', issues: ['U2', 'U6', 'U12'], cases: ['H05-03-24'] },
   social_unspecified: { label: '社会保険給付（費目を限定せず控除。判決の数字の再現用）', group: 'ALL', timing: 'tort', social: true, order: 'before', payer: '社会保険者', cases: ['H22-09-13'] },
   jinsho:           { label: '人身傷害保険金（人傷一括払の分を含む）', group: 'ALL', timing: 'payment', jinsho: true, payer: '人身傷害保険会社', issues: ['U4', 'U5', 'U7'], cases: ['H24-02-20', 'H24-05-29', 'R04-03-24', 'R05-10-16', 'R07-07-04', 'R07-10-30'] },
-  jinsho_jibai_recovery: { label: '人傷会社が自賠責から回収した額（被害者の請求額から引かない）', group: 'NONE', recovery: true, issues: ['U8'], cases: ['R04-03-24', 'R05-10-16', 'TK-R07-08-20'] },   // 人傷社が自賠責から回収（被害者の請求額には影響しない）
+  jinsho_jibai_recovery: { label: '人傷会社が自賠責から回収した額（被害者の請求額から引かない）', group: 'NONE', recovery: true, issues: ['U8'], cases: ['R04-03-24', 'R05-10-16', 'TK-R07-08-20', 'R08-12-15'] },   // 人傷社が自賠責から回収（被害者の請求額には影響しない）
   non_deductible:   { label: '控除しないもの（見舞金・特別支給金・搭乗者傷害保険金など）', group: null, cases: ['H08-02-23'] },
 };
 
@@ -269,10 +269,11 @@ export function compute(input, options = {}) {
   };
 }
 
-// 人傷社の加害者に対する求償額（U8：判決待ち）
-//  A（原審）：自賠責回収額と代位取得額を合わせても支払額を回収できない限り、回収額を引かない
+// 人傷社の加害者に対する求償額（U8）
+//  B（最判令和8年12月15日）：代位取得した損害賠償請求権は、自賠責から受けた額の限度で消滅する
+//            → max(0, 代位額 − 自賠責回収額)
+//  A（その事件の原審。参考）：自賠責回収額と代位取得額を合わせても支払額を回収できない限り、回収額を引かない
 //            → min(代位額, 支払額 − 自賠責回収額)
-//  B        ：代位額から自賠責回収額を引く → max(0, 代位額 − 自賠責回収額)
 function jinshoSummary(paid, range, recoveries, input = {}, excess = 0) {
   if (!paid && !excess) return null;
   const recovered = recoveries.reduce((s, r) => s + r.amount, 0);
