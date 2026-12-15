@@ -52,7 +52,7 @@ const PAY_GROUPS = [
 const PAY_HINT = {};
 function initPayHints() {
   PAY_HINT.jinsho = `人傷会社から払われた額は、人傷一括払で加害者側の分（自賠責の分など）を含めて払われたときも、全額をここに入れます。「人身傷害保険」欄に人傷保険金額を入れておくと、累計がそれを超えた分は自賠責保険金の立替払として全額を控除し、遅延損害金から先に充当します（${caseLink('R05-10-16')}）。保険金額までの分は裁判基準差額説で計算します（${caseLink('H24-02-20')}）。被保険者が亡くなったときの人傷保険金は相続財産に属するので（${caseLink('R07-10-30')}）、相続人ごとに入れるときは相続分で分けた額を入れます。`;
-  PAY_HINT.jinsho_jibai_recovery = `人傷会社が支払の後に自賠責から回収した額です。被害者の請求額からは引きません（${caseLink('R04-03-24')}）。人傷会社の加害者への求償額（U8）の計算にだけ使います。`;
+  PAY_HINT.jinsho_jibai_recovery = `人傷会社が支払の後に自賠責から回収した額です。被害者の請求額からは引きません（${caseLink('R04-03-24')}）。人傷会社の加害者への求償額の計算にだけ使い、人傷会社が代位取得した請求権の額から引きます（${caseLink('R08-12-15')}）。`;
   PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。遺族年金は受給権者の分だけです（${caseLink('S50-10-24')}）。`;
 }
 const APPLICATION = {
@@ -699,7 +699,7 @@ function secIssues() {
     <h2>未解決の論点（案を選ぶ）</h2>
     <p class="hint">入れた事例に関係する論点だけを開いています（閉じている論点も、開けば案を選べます）。</p>
     ${[...COMPARABLE, 'U11'].map(issueSelect).join('')}
-    <p class="hint">U3（支払原資が足りないとき）と U8（人傷会社の求償額）は、両案を並べて表示します。U4・U5・U7 の扱いは結果の「論点の一覧」にあります。</p>
+    <p class="hint">U3（支払原資が足りないとき）は、両案を並べて表示します。U8（人傷会社の求償額）は判例（案B）で計算し、原審の考え方（案A）を参考に並べます。U4・U5・U7 の扱いは結果の「論点の一覧」にあります。</p>
   </section>`;
 }
 
@@ -1420,7 +1420,7 @@ function coPlaintiffs(v) {
     ${list.map((x) => `<tr><th>${esc(x.who)}</th><td class="num">${yen(x.amount)}</td><td>${esc(x.text)}${x.note ? `<br><span class="sm">${esc(x.note)}</span>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
     ${v.r.jinsho.jibaiRecovered ? `<label class="inline">人傷会社の請求額の自賠責回収の扱い（U8）<select data-path="options.U8" data-rerender="1">${Object.entries(u8.options).map(([k, l]) => opt(k, `案${k}：${l}`, state.options.U8)).join('')}</select></label>` : ''}
-    <p class="hint">人傷会社の請求額は、代位の範囲（裁判基準差額説）${v.r.jinsho.jibaiRecovered ? 'から、自賠責から回収した額の扱い（U8）を決めた額' : ''}です。遅延損害金の起算日は U11 の案${esc(ins.u11)}（${esc(u11.options[ins.u11])}）によります（「未解決の論点」で切り替えます）。人傷保険金を何回かに分けて払ったときは、裁判基準差額説では後の支払から代位が生じるので、請求額を後の支払から順に割り当て、支払ごとに起算日を分けています。人傷会社の請求額には弁護士費用を含めていません。</p>
+    <p class="hint">人傷会社の請求額は、代位の範囲（裁判基準差額説）${v.r.jinsho.jibaiRecovered ? `から、自賠責から回収した額を引いた額（${caseLink('R08-12-15')}。U8 で原審の考え方に切り替えられます）` : ''}です。遅延損害金の起算日は U11 の案${esc(ins.u11)}（${esc(u11.options[ins.u11])}）によります（「未解決の論点」で切り替えます）。人傷保険金を何回かに分けて払ったときは、裁判基準差額説では後の支払から代位が生じるので、請求額を後の支払から順に割り当て、支払ごとに起算日を分けています。人傷会社の請求額には弁護士費用を含めていません。</p>
   </div>`;
 }
 
@@ -1436,7 +1436,7 @@ function subrogationTable(v) {
     <p class="hint">代位取得額は、給付の価額の限度で、被害者の損害賠償請求権（費目拘束の範囲）を超えない額です（労災保険法12条の4、健康保険法57条、介護保険法21条など）。</p>`;
   }
   if (r.jinsho) {
-    const j = r.jinsho, u8 = issueOf('U8');
+    const j = r.jinsho;
     html += `<h3>人身傷害保険会社の代位（求償）</h3><table class="list"><tbody>
       <tr><th>支払った人傷保険金（人傷保険金額の範囲）</th><td class="num">${yen(j.paid)}</td></tr>
       <tr><th>代位の範囲（裁判基準差額説）</th><td class="num">${yen(j.subrogationRange)}</td></tr>
@@ -1444,11 +1444,11 @@ function subrogationTable(v) {
       ${j.jibaiRetainable != null ? `<tr><th>人傷会社が自賠責から受けた額のうち保持できる額の目安（立替払の額 ＋ 代位の範囲${v.input.jinshoJibaiStandard != null ? '。自賠責基準の額が上限' : ''}）</th><td class="num">${yen(j.jibaiRetainable)}</td></tr>` : ''}
       <tr><th>人傷会社が自賠責から回収した額</th><td class="num">${yen(j.jibaiRecovered)}</td></tr>
       ${j.jibaiOverRecovered ? `<tr><th>目安を超えて回収した額（自賠責保険会社との関係で法律上の原因を欠く額の目安）</th><td class="num">${yen(j.jibaiOverRecovered)}</td></tr>` : ''}
-      <tr><th>加害者への求償額 案A（${esc(u8.options.A)}）</th><td class="num">${yen(j.insurerClaim.A)}</td></tr>
-      <tr><th>加害者への求償額 案B（${esc(u8.options.B)}）</th><td class="num">${yen(j.insurerClaim.B)}</td></tr>
+      <tr><th>加害者への求償額（代位の範囲 − 自賠責から回収した額。${caseLink('R08-12-15')}）</th><td class="num">${yen(j.insurerClaim.B)}</td></tr>
+      ${j.jibaiRecovered ? `<tr class="sm"><th>参考：自賠責からの回収額を引かない考え方（その事件の原審。最高裁は採らなかった）</th><td class="num">${yen(j.insurerClaim.A)}</td></tr>` : ''}
     </tbody></table>
     ${j.jibaiRetainable != null ? `<p class="hint">人傷保険金額を超えて払った分は自賠責保険金の立替払の性質を有し、人傷会社はこれを払ったことで被害者側の自賠法16条の請求権に代位するので、自賠責から受けた額のうち立替払の額に相当する部分には法律上の原因があり、それを超える分は自賠責保険会社に対する不当利得になるとされた例があります（${caseLink('TK-R07-08-20')}。人傷保険金の 5000万円は全額が被害者の過失分に充てられ代位の範囲がなかった事案）。目安は、これに人傷保険金の代位の範囲（${caseLink('H24-02-20')}・${caseLink('R04-03-24')}）を足した額としています。同判決は、立替払の分は加害者が損益相殺の抗弁として主張立証すべき事柄であるとも述べています。この目安は被害者の請求額と U8 の計算には使いません。</p>` : ''}
-    <p class="hint">U8：${esc(u8.status)}（${esc(u8.caseNo)}、判決予定 ${esc(u8.judgmentDate)}）。代位の範囲は、人傷保険金と被害者の請求額の合計が裁判基準損害額を超える額です（最判平成24年2月20日・最判平成24年5月29日）。</p>`;
+    <p class="hint">${j.jibaiRecovered ? `人傷会社が自賠責から受けた額は、被保険者の自賠法16条1項の請求権に代位して受けたもので、これと損害賠償請求権は同一の損害のてん補を目的とするので、人傷会社が代位取得した損害賠償請求権はその額の限度で消滅します。保険法25条2項の被保険者の優先は、保険会社と被保険者の間の相対的なものにとどまり、支払の効力を否定しません（${caseLink('R08-12-15')}）。` : ''}代位の範囲は、人傷保険金と被害者の請求額の合計が裁判基準損害額を超える額です（最判平成24年2月20日・最判平成24年5月29日）。</p>`;
   }
   return html;
 }
@@ -1491,7 +1491,7 @@ function issueList(v) {
     U4: '総額で比較（案A）だけ計算する',
     U5: '人傷保険金は実際の支払額を入れる（賠償先行のときの額の算定はアプリ外）',
     U7: '人傷の代位額は社会保険給付を考えずに計算し、元本の残額を上限とする。約款の控除条項による調整はアプリ外',
-    U8: '両案を並べる',
+    U8: '案B（判例）で計算し、案A（原審）を参考に並べる',
   };
   const row = (u) => {
     const sel = state.options[u.id];

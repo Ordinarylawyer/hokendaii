@@ -170,14 +170,29 @@ t('自賠責・任意保険の内払の充当の初期値は、どちらも元�
   s.options.applicationNini = 'principal_waive'; s.payments[0].application = 'legal';   // 支払ごとの指定が優先
   assert.equal(run(s).r.interestPaid, 14958);
 });
+t('最判令和8年12月15日：人傷会社の請求額は、代位取得額から自賠責から受けた額を引く（U8 案B）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'R08-12-15'));
+  assert.equal(s.options.U8, 'B');
+  const v = run(s);
+  assert.deepEqual([v.r.jinsho.subrogationRange, v.r.jinsho.insurerClaim.B, v.r.jinsho.insurerClaim.A], [4233635, 3033635, 4233635]);
+  const c = plaintiffClaims(v, s);
+  assert.deepEqual([c[1].amount, c[1].text], [3033635, '3,033,635円及び同額に対する平成29年6月14日から支払済みまで年5パーセントの割合による金員']);
+  assert.equal(3033635 + 6224407, 9258042);   // 判決の認容額（物損 622万4407円を合わせた額）
+  // 版1の保存データの U8（判決前の初期値の案A）は案B に直す。版2で選んだ案A はそのまま
+  assert.equal(normalize({ version: 1, options: { U8: 'A' } }).options.U8, 'B');
+  assert.equal(normalize({ options: { U8: 'A' } }).options.U8, 'B');
+  assert.equal(normalize({ version: 2, options: { U8: 'A' } }).options.U8, 'A');
+});
 t('原告ごとの請求額：被害者と人傷会社（U8・U11、人傷保険金を分けて払ったとき）', () => {
   const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-jinsho'));
   let c = plaintiffClaims(run(s), s);
+  assert.deepEqual(c.map((x) => [x.who, x.amount]), [['被害者', 2700000], ['人身傷害保険会社', 0]]);
+  assert.equal(c[1].text, '請求できる額はありません。');   // 代位の範囲 72万円 − 自賠責からの回収 195万円（最判令和8年12月15日。U8 案B）
+  s.options.U8 = 'A';   // その事件の原審の考え方
+  c = plaintiffClaims(run(s), s);
   assert.deepEqual(c.map((x) => [x.who, x.amount]), [['被害者', 2700000], ['人身傷害保険会社', 720000]]);
   assert.equal(c[1].text, '720,000円及び同額に対する令和7年7月1日から支払済みまで年3パーセントの割合による金員');
-  s.options.U8 = 'B';
-  assert.equal(plaintiffClaims(run(s), s)[1].text, '請求できる額はありません。');   // 代位の範囲 72万円 − 自賠責からの回収 195万円
-  s.options.U8 = 'A'; s.options.U11 = 'B';
+  s.options.U11 = 'B';
   assert.match(plaintiffClaims(run(s), s)[1].text, /令和7年6月30日から/);
   s.options.U11 = 'C';
   assert.match(plaintiffClaims(run(s), s)[1].text, /訴状送達の日の翌日から/);

@@ -409,7 +409,7 @@
         "formula": "min(保険金, max(0, 保険金 + 過失相殺後の請求権 − 裁判基準損害額))",
         "predisposition_clause": "既存障害条項に当たる素因減額があるときは、裁判基準損害額を素因減額後の損害額に置き換える（R07-07-04）",
         "jibai_recovery_victim_side": "被害者の請求権から控除できるのは代位できる範囲まで（R04-03-24, R05-10-16）",
-        "jibai_recovery_insurer_side": "OPEN:U8（A：min(代位額, 支払額−自賠責回収額)、B：max(0, 代位額−自賠責回収額)）",
+        "jibai_recovery_insurer_side": "max(0, 代位額−自賠責回収額)（R08-12-15。U8 案B。原審の案A：min(代位額, 支払額−自賠責回収額) は参考として並べる）",
         "delay_start_option": "OPEN:U11"
       },
       "open_issue": [
@@ -507,7 +507,7 @@
       "payer": "人身傷害保険（自賠責からの回収）",
       "benefit": "人傷社が自賠責から受領した損害賠償額",
       "deductible_from": [],
-      "note": "被害者の請求額からは引かない（R04-03-24、R05-10-16）。人傷社の求償額での扱いは U8"
+      "note": "被害者の請求額からは引かない（R04-03-24、R05-10-16）。人傷社の求償額からは引く（R08-12-15。U8 案B）"
     }
   ],
   "jibai_cap_allocation": {
