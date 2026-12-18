@@ -161,16 +161,21 @@ export function orderFlow(results, input) {
   });
   const n = Math.max(...cols.map((c) => c.steps.length));
   const W2 = cols.length * colW + (cols.length - 1) * gap;
-  const H = 40 + n * (boxH + vgap) + 10;
+  const headH = 46, top = headH + 10;
+  const H = top + n * (boxH + vgap);
   const fill = { base: '#eef2f6', benefit: '#e3f1ea', result: '#fbeee6' };
   const stroke = { base: '#9fb3c8', benefit: '#2f8f5b', result: '#d85a30' };
   let body = '';
   cols.forEach((c, i) => {
     const x = i * (colW + gap);
-    body += `<rect x="${x}" y="0" width="${colW}" height="30" rx="4" fill="${c.selected ? '#fff3d6' : '#eef2f6'}" stroke="${c.selected ? '#f0b93a' : '#9fb3c8'}"/>`;
-    body += text(x + colW / 2, 20, `案${c.option}：${c.label}${c.selected ? '（選択中）' : ''}`, 'lb strong', 'middle');
+    // 見出しは2行：「案A：見解」と、括弧書き（判例など）。長い見出しが枠からはみ出さないように分ける
+    const m = /^(.*?)（(.*)）$/.exec(c.label || '');
+    const head = m ? m[1] : c.label, note = m ? `（${m[2]}）` : '';
+    body += `<rect x="${x}" y="0" width="${colW}" height="${headH}" rx="4" fill="${c.selected ? '#fff3d6' : '#eef2f6'}" stroke="${c.selected ? '#f0b93a' : '#9fb3c8'}"/>`;
+    body += text(x + colW / 2, note ? 19 : 28, `案${c.option}：${head}${c.selected ? '（選択中）' : ''}`, 'lb strong', 'middle');
+    if (note) body += text(x + colW / 2, 37, note, 'lb sm', 'middle');
     c.steps.forEach((s, j) => {
-      const y = 40 + j * (boxH + vgap);
+      const y = top + j * (boxH + vgap);
       body += `<rect x="${x}" y="${y}" width="${colW}" height="${boxH}" rx="4" fill="${fill[s.kind]}" stroke="${stroke[s.kind]}"/>`;
       body += text(x + 10, y + 19, s.title, 'lb');
       body += text(x + colW - 10, y + 37, `残 ${yen(s.value)}`, 'num', 'end');

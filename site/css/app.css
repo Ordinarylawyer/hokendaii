@@ -70,7 +70,8 @@ details.others { margin-top: 8px; }
 .formula { margin: 6px 0; font-size: 13px; }
 .formula > span:first-child { display: block; font-size: 12px; color: var(--sub); }
 .formula code { font-family: inherit; font-variant-numeric: tabular-nums; background: var(--bg); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
-svg.chart.flow { min-width: 560px; }
+svg.chart.flow { min-width: 560px; max-width: 760px; }   /* 広い画面で拡大しすぎて、文字と枠の釣り合いが崩れないように */
+svg.chart text.sm { font-size: 10.5px; fill: var(--sub); }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
 figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; }
 figcaption { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
