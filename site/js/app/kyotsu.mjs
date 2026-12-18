@@ -30,7 +30,7 @@ const dv = (s) => (isDate(s) ? dateSerial(s) : null);
 const yen = (n) => `${Math.round(n).toLocaleString('ja-JP')}円`;
 
 // 労災等給付の行（損害額一覧表 165〜172 行）
-const ROSAI_ROW = { rosai_ryoyo: 165, rosai_kyugyo: 166, rosai_shogai: 167, rosai_kaigo: 169, pension: 170 };
+const ROSAI_ROW = { rosai_ryoyo: 165, rosai_kyugyo: 166, rosai_shogai: 167, rosai_kaigo: 169, pension: 170, pension_izoku: 170 };
 
 // state・計算結果（view）から書き込みの一覧を作る
 //   opts: { side: 'plaintiff'…, override: true（充当額をアプリの見解で書き込む）, remarks: true（理由等・備考の欄にその旨を書く）, writeCase: true, today: 'YYYY-MM-DD' }
@@ -257,7 +257,7 @@ export function buildWrites(state, view, opts) {
   const rosaiPos = [
     ...(pays.some((p) => p.type === 'rosai_ryoyo') ? [positionText('U10', o.U10)] : []),
     ...(pays.some((p) => ['rosai_kyugyo', 'rosai_shogai', 'rosai_izoku'].includes(p.type)) ? [positionText('U1', o.U1)] : []),
-    ...(pays.some((p) => p.type === 'pension') && (input.negligence || input.predisposition) ? [positionText('U9', o.U9)] : []),
+    ...(pays.some((p) => p.type === 'pension_izoku') && (input.negligence || input.predisposition) ? [positionText('U9', o.U9)] : []),
   ].join('。');
   const socialPos = (p) => [
     ...(BENEFITS[p.type]?.order === 'U2' && input.negligence ? [positionText('U2', o.U2)] : []),
@@ -291,7 +291,7 @@ export function buildWrites(state, view, opts) {
   for (const p of rosai) { const row = ROSAI_ROW[p.type] || 172; rows165[row] = (rows165[row] || 0) + p.amount; }
   for (const [row, v] of Object.entries(rows165)) D(`${S.amount}${row}`, v);
   if (rows165[172]) D('D172', '消極損害');
-  if (pays.some((p) => p.type === 'pension')) Note(`${S.reason}170`, '障害（遺族）基礎年金・厚生年金の合計');
+  if (pays.some((p) => ['pension', 'pension_izoku'].includes(p.type))) Note(`${S.reason}170`, '障害（遺族）基礎年金・厚生年金の合計');
   if (opts.override && rosai.length) {
     const used = rosai.reduce((s, p) => s + (subFor(p)?.amount || 0), 0);
     D(`${S.amount}58`, -used);
@@ -436,7 +436,7 @@ function writeHeirs(state, view, opts, put, notes) {
       Note('P24', '近親者固有の慰謝料（民法711条）');
     }
     specTypes.forEach((t, i) => H(`E${38 + i}`, BENEFITS[t].label));
-    if (specTypes.some((t) => ['pension', 'rosai_izoku'].includes(t))) Note('P38', '受給権者の分だけを、受給権者が相続した逸失利益の額を限度に控除（最大判平成5年3月24日・民集47巻4号3039頁）');
+    if (specTypes.some((t) => ['pension', 'pension_izoku', 'rosai_izoku'].includes(t))) Note('P38', '受給権者の分だけを、受給権者が相続した逸失利益の額を限度に控除（最大判平成5年3月24日・民集47巻4号3039頁）');
     list.forEach(({ heir, state: hs, view: hv, property }, i) => {
       const c = HEIR_COLS[i];
       H(`E${5 + i}`, heir.name);

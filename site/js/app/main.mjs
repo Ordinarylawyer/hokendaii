@@ -43,7 +43,7 @@ function courtPrefix(court = '') {
 const PAY_GROUPS = [
   ['加害者側の支払', ['jibai', 'nini']],
   ['労災保険', ['rosai_ryoyo', 'rosai_kyugyo', 'rosai_shogai', 'rosai_izoku', 'rosai_sosai', 'rosai_kaigo']],
-  ['公的年金', ['pension']],
+  ['公的年金', ['pension', 'pension_izoku']],
   ['健康保険・介護保険', ['kenpo_ryoyo', 'kenpo_shobyo', 'kenpo_maiso', 'kaigo_hoken']],
   ['人身傷害保険', ['jinsho', 'jinsho_jibai_recovery']],
   ['その他', ['social_unspecified', 'non_deductible']],
@@ -53,7 +53,8 @@ const PAY_HINT = {};
 function initPayHints() {
   PAY_HINT.jinsho = `人傷会社から払われた額は、人傷一括払で加害者側の分（自賠責の分など）を含めて払われたときも、全額をここに入れます。「人身傷害保険」欄に人傷保険金額を入れておくと、累計がそれを超えた分は自賠責保険金の立替払として全額を控除し、遅延損害金から先に充当します（${caseLink('R05-10-16')}）。保険金額までの分は裁判基準差額説で計算します（${caseLink('H24-02-20')}）。被保険者が亡くなったときの人傷保険金は相続財産に属するので（${caseLink('R07-10-30')}）、相続人ごとに入れるときは相続分で分けた額を入れます。`;
   PAY_HINT.jinsho_jibai_recovery = `人傷会社が支払の後に自賠責から回収した額です。被害者の請求額からは引きません（${caseLink('R04-03-24')}）。人傷会社の加害者への求償額の計算にだけ使い、人傷会社が代位取得した請求権の額から引きます（${caseLink('R08-12-15')}）。`;
-  PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。遺族年金は受給権者の分だけです（${caseLink('S50-10-24')}）。給付の額のうち第三者の過失割合・素因減額をしない部分の割合に相当する額を控除します（減額の前に控除するのと同じ。${caseLink('R08-12-18')}。U9 案A）。`;
+  PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。過失相殺・素因減額があるときは、給付の額のうち第三者の過失割合・素因減額をしない部分の割合に相当する額を控除します（減額の前に控除するのと同じ。${caseLink('R08-12-18')}）。`;
+  PAY_HINT.pension_izoku = `口頭弁論終結時までに支給が確定した分を、受給権者の分だけ入れます（${caseLink('H05-03-24')}・${caseLink('S50-10-24')}）。死亡事案では、受取人に受給権者を選ぶと、その人の分からだけ控除します。過失相殺・素因減額との前後は U9 で、初期値は障害年金についての${caseLink('R08-12-18')}と同じ扱い（減額の前に控除）です。`;
 }
 const APPLICATION = {
   legal: '法定充当（遅延損害金 → 元本）',
@@ -658,7 +659,7 @@ function secPayments() {
         <label>金額（円）<input data-path="payments.${i}.amount" inputmode="numeric" class="num" value="${esc(p.amount)}"></label>
       </div>
       ${b2?.application ? `<label>充当の方法<select data-path="payments.${i}.application">${opt('', `計算方法の初期値に従う（${(p.type === 'nini' ? APPLICATION : APPLICATION_JIBAI)[p.type === 'nini' ? o.applicationNini : o.application]}）`, p.application)}${Object.entries(p.type === 'nini' ? APPLICATION : APPLICATION_JIBAI).map(([k, v]) => opt(k, v, p.application)).join('')}</select></label>` : ''}
-      ${deathActive(state) ? `<label>受取人（死亡事案）<select data-path="payments.${i}.heir" data-rerender="1">${opt('', '被相続人の分（相続分で分ける）', p.heir || '')}${state.death.heirs.map((h) => opt(h.key, `${h.name || h.key}だけ（${['pension', 'rosai_izoku'].includes(p.type) ? '受給権者。逸失利益の相続分から控除' : 'その相続人の分から控除'}）`, p.heir || '')).join('')}</select></label>` : ''}
+      ${deathActive(state) ? `<label>受取人（死亡事案）<select data-path="payments.${i}.heir" data-rerender="1">${opt('', '被相続人の分（相続分で分ける）', p.heir || '')}${state.death.heirs.map((h) => opt(h.key, `${h.name || h.key}だけ（${['pension', 'pension_izoku', 'rosai_izoku'].includes(p.type) ? '受給権者。逸失利益の相続分から控除' : 'その相続人の分から控除'}）`, p.heir || '')).join('')}</select></label>` : ''}
       ${p.type === 'nini' ? `<label>共通書式の欄<select data-path="payments.${i}.niniKind">${opt('treatment', '任意保険金（治療費）', p.niniKind)}${opt('other', '任意保険金（その他）', p.niniKind)}</select></label>` : ''}
       ${PAY_HINT[p.type] && state.payments.findIndex((q) => q.type === p.type) === i ? `<p class="hint">${PAY_HINT[p.type]}</p>` : ''}
       <div class="row-end"><input data-path="payments.${i}.note" value="${esc(p.note)}" placeholder="メモ" aria-label="メモ"><button class="x" data-act="delPayment" data-i="${i}" aria-label="この支払を消す">×</button></div>
@@ -1292,7 +1293,7 @@ function renderResult() {
   // 物損で車両保険金があるときは、代位の範囲（差額説・対応する損害）の裁判例も挙げる
   if (propertyInUse(state) && num(state.property.insurance.paid) > 0) for (const id of ['H24-02-20', 'TC-H29-10-19', 'TK-H30-04-25']) if (DATA.cases[id] && !caseIds.includes(id)) caseIds.push(id);
 
-  if (deathActive(state) && state.payments.some((p) => p.heir && ['pension', 'rosai_izoku'].includes(p.type)) && !caseIds.includes('H05-03-24')) caseIds.push('H05-03-24');
+  if (deathActive(state) && state.payments.some((p) => p.heir && ['pension', 'pension_izoku', 'rosai_izoku'].includes(p.type)) && !caseIds.includes('H05-03-24')) caseIds.push('H05-03-24');
   const hasProp = propertyInUse(state);
   const personAny = r.damageTotal > 0 || input.payments.length > 0;
   const issuesAndRefs = `<h3>論点の一覧（この事例に関係するもの）</h3>

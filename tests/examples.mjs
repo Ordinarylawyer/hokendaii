@@ -49,7 +49,7 @@ t('事例に関係する未解決の論点だけを選ぶ', () => {
   const s = emptyState();
   s.basic.negligencePercent = '20';
   s.payments = [{ date: '2024-05-01', type: 'kenpo_ryoyo', amount: '100000', application: '', note: '' },
-                { date: '2024-05-01', type: 'pension', amount: '100000', application: '', note: '' },
+                { date: '2024-05-01', type: 'pension_izoku', amount: '100000', application: '', note: '' },
                 { date: '2024-05-01', type: 'jinsho', amount: '100000', application: '', note: '' }];
   assert.equal([...relevantIssueIds(s)].sort().join(','), 'U11,U2,U4,U5,U6,U7,U9');
   s.basic.negligencePercent = '';
@@ -61,7 +61,7 @@ t('健保の控除前相殺（U2 案A）と控除後相殺（案B）', () => {
   s.options.U2 = 'B';
   assert.equal(run(s).r.principal, 932000);              // 70万 × 0.7 だけ引く
 });
-t('年金を減額の前に控除（U9 案A）と後に控除（案B）。自賠責が先に払われていても年金は逸失利益から引ける', () => {
+t('遺族年金を減額の前に控除（U9 案A）と後に控除（案B）。自賠責が先に払われていても年金は逸失利益から引ける', () => {
   const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-death'));
   assert.equal(run(s).r.principal, 13899528 - 1920000);  // 240万 × 0.8
   s.options.U9 = 'B';
@@ -73,7 +73,11 @@ t('最判令和8年12月18日：障害年金は、給付額のうち第三者の
   assert.equal(run(s).r.principal, 15184946 - Math.round(4861426 * 0.95 * 0.8));   // 486万1426円 × 95% × 80% ＝ 369万4684円を控除
   assert.equal(run(s).r.principal, Math.round((2467316 + 17512876 - 4861426) * 0.8 * 0.95));   // 控除してから減額するのと同じ
   s.options.U9 = 'B';
-  assert.equal(run(s).r.principal, 15184946 - 4861426);   // 判決が採らなかった案（減額の後に全額控除）
+  assert.equal(run(s).r.principal, Math.round((2467316 + 17512876 - 4861426) * 0.8 * 0.95));   // 障害年金は U9 によらない（U9 は遺族年金の論点）
+  assert.ok(!relevantIssueIds(s).has('U9'));
+  // 版2までの保存データの「障害・遺族の年金」は、遺族とあるもの・受取人を決めたものだけ遺族年金に分ける
+  const old = { version: 2, payments: [{ type: 'pension', note: '障害厚生年金' }, { type: 'pension', note: '遺族厚生年金' }] };
+  assert.deepEqual(normalize(old).payments.map((p) => p.type), ['pension', 'pension_izoku']);
 });
 t('自賠責の充当の方法による違い（設例の説明の数字）', () => {
   const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-jibai'));
@@ -134,7 +138,7 @@ t('図1 と案ごとの並列表示が控除の順序どおりに並ぶ', () => 
 t('素因減額と過失相殺がある事例で、控除の順序の案を切り替える', () => {
   const ex = (id) => stateFromExample(EXAMPLES.find((e) => e.id === id));
   const alt = (id, key, val) => { const s = ex(id); s.options[key] = val; return run(s).r.principal; };
-  assert.equal(alt('pre-pension', 'U9', 'B'), 15074673 - 6000000);              // 年金を減額の後に全額引く（案Aは 600万 × 0.8 × 0.95 = 456万）
+  assert.equal(alt('pre-pension', 'U9', 'B'), alt('pre-pension', 'U9', 'A'));   // 障害年金は最判令和8年12月18日により U9 によらない（600万 × 0.8 × 0.95 = 456万を引く）
   assert.equal(alt('pre-kenpo', 'U2', 'B'), 2952000 - (1050000 + 400000) * 0.72 - 450000);
   assert.equal(alt('pre-kaigo', 'U2', 'B'), 8190000 - (2700000 + 3600000) * 0.63 - 700000);
   const s = ex('pre-jinsho'); s.basic.predispositionClause = false;

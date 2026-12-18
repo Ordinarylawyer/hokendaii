@@ -293,7 +293,7 @@ await t('死亡事案：相続等一覧表に相続人ごとに書き、責任�
   s.options.attorneyMode = 'rate'; s.options.attorneyPercent = '10';
   s.detail.enabled = false;
   s.damages = [{ group: 'ippitsu', label: '死亡逸失利益', amount: '40000000' }, { group: 'solatium', label: '死亡慰謝料', amount: '24000000' }];
-  s.payments = [{ date: '2025-09-30', type: 'jibai', amount: '30000000', application: '', note: '', niniKind: 'other', heir: '' }, { date: '2025-12-15', type: 'pension', amount: '3000000', application: '', note: '', niniKind: 'other', heir: 'h1' }];
+  s.payments = [{ date: '2025-09-30', type: 'jibai', amount: '30000000', application: '', note: '', niniKind: 'other', heir: '' }, { date: '2025-12-15', type: 'pension_izoku', amount: '3000000', application: '', note: '', niniKind: 'other', heir: 'h1' }];
   s.case.liability = [{ subject: '被告', basis: '民法７０９条', detail: '', evidence: '' }, { subject: '被告', basis: '自賠法３条', detail: '', evidence: '' }];
   s.case.fixedDate = ''; s.case.plaintiff = '';
   s.death = { enabled: true, decedent: '甲野太郎', deathDate: '2025-04-01', source: '', heirs: [

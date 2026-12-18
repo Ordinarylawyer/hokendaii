@@ -116,7 +116,7 @@ export function heirState(state, h, damagesOf) {
     if (!p.heir) return [{ ...p, amount: String(byShare(amt(p.amount), f)), _share: true }];
     // 受給権者の遺族年金・労災の遺族補償給付は、その相続人が相続した逸失利益からだけ控除する（最大判平成5年3月24日）
     if (p.heir !== h.key) return [];
-    return [['pension', 'rosai_izoku'].includes(p.type) ? { ...p, groups: ['ippitsu', 'negative'] } : { ...p }];
+    return [['pension', 'pension_izoku', 'rosai_izoku'].includes(p.type) ? { ...p, groups: ['ippitsu', 'negative'] } : { ...p }];
   });
   for (const k of ['jinshoLimit', 'jinshoCourtStandard']) if (amt(state.basic[k]) > 0) s.basic[k] = String(byShare(amt(state.basic[k]), f));
   if (String(state.basic.jinshoJibaiStandard ?? '') !== '') s.basic.jinshoJibaiStandard = String(byShare(amt(state.basic.jinshoJibaiStandard), f));

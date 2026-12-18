@@ -251,7 +251,8 @@ export function readSide(sheets, side, kase, accidentDate) {
   fromNote(57, 'nini', { niniKind: 'other' });
   fromNote(60, 'jibai');
   // 労災等の給付額（165〜172 行）、人傷保険金の支払額（185 行）
-  const ROSAI = { 165: 'rosai_ryoyo', 166: 'rosai_kyugyo', 167: 'rosai_shogai', 169: 'rosai_kaigo', 170: 'pension', 172: 'rosai_izoku' };
+  // 170 行（障害（遺族）基礎年金・厚生年金）は、死亡事案（症状固定日の欄が死亡日）なら遺族年金、それ以外は障害年金として読む
+  const ROSAI = { 165: 'rosai_ryoyo', 166: 'rosai_kyugyo', 167: 'rosai_shogai', 169: 'rosai_kaigo', 170: kase?.fixedLabel === '死亡日' ? 'pension_izoku' : 'pension', 172: 'rosai_izoku' };
   for (const [row, type] of Object.entries(ROSAI)) { const v = Dv(`${S.amount}${row}`); if (isNum(v) && v > 0) payments.push({ type, date: '', amount: v }); }
   const js = Dv(`${S.amount}185`);
   if (isNum(js) && js > 0) payments.push({ type: 'jinsho', date: '', amount: js });

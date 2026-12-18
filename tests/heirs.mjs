@@ -59,7 +59,7 @@ const deathState = () => {
   ];
   s.payments = [
     { date: '2025-09-30', type: 'jibai', amount: '30000000', application: '', note: '', niniKind: 'other', heir: '' },
-    { date: '2025-12-15', type: 'pension', amount: '3000000', application: '', note: '遺族厚生年金（支給確定分）', niniKind: 'other', heir: 'h1' },
+    { date: '2025-12-15', type: 'pension_izoku', amount: '3000000', application: '', note: '遺族厚生年金（支給確定分）', niniKind: 'other', heir: 'h1' },
   ];
   s.death = { enabled: true, decedent: '甲野太郎', deathDate: '2025-04-01', source: '', heirs: [
     { key: 'h1', name: '甲野花子', relation: '配偶者', share: '1/2', own: '1000000', ownOther: '', ownOtherLabel: '' },
@@ -73,7 +73,7 @@ t('相続人ごとの計算：被相続人の損害・既払金を相続分で�
   const s = deathState();
   const hs = heirState(s, s.death.heirs[0], damagesOf);
   assert.deepEqual(hs.damages.map((d) => [d.group, d.amount]), [['funeral', '750000'], ['ippitsu', '20000000'], ['solatium', '12000000'], ['solatium', '1000000']]);
-  assert.deepEqual(hs.payments.map((p) => [p.type, p.amount]), [['jibai', '15000000'], ['pension', '3000000']]);
+  assert.deepEqual(hs.payments.map((p) => [p.type, p.amount]), [['jibai', '15000000'], ['pension_izoku', '3000000']]);
   assert.equal(hs.case.plaintiff, '甲野花子');
   const h2 = heirState(s, s.death.heirs[1], damagesOf);
   assert.deepEqual(h2.payments.map((p) => [p.type, p.amount]), [['jibai', '7500000']]);
@@ -83,14 +83,14 @@ t('相続人ごとの計算：被相続人の損害・既払金を相続分で�
   assert.equal(v.ok, true);
   assert.equal(v.death.heirs.length, 3);
   // 被相続人の欄には受取人を決めた既払金（遺族年金）を入れない
-  assert.ok(!v.input.payments.some((p) => p.type === 'pension'));
+  assert.ok(!v.input.payments.some((p) => p.type === 'pension_izoku'));
   const [a, b] = v.death.heirs.map((x) => x.view);
   // 遺族年金は配偶者の分の逸失利益（等の消極損害）からだけ控除する（最大判平成5年3月24日）
-  const pen = a.r.allocations.filter((x) => x.type === 'pension');
+  const pen = a.r.allocations.filter((x) => x.type === 'pension_izoku');
   assert.ok(pen.length && pen.every((x) => x.group === 'ippitsu'));
   // U9 案A（過失相殺の前に控除）：300万×（1−0.2）＝240万だけ請求権が減る
   assert.equal(pen.reduce((t, x) => t + x.amount, 0), 2400000);
-  assert.ok(!b.r.allocations.some((x) => x.type === 'pension'));
+  assert.ok(!b.r.allocations.some((x) => x.type === 'pension_izoku'));
   assert.equal(b.ok, true);
 });
 

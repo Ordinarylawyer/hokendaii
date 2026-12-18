@@ -21,7 +21,7 @@ export function colorOf(type) {
   if (type === 'jibai') return COLOR.jibai;
   if (type === 'nini') return COLOR.nini;
   if (type?.startsWith('rosai')) return COLOR.rosai;
-  if (type === 'pension') return COLOR.pension;
+  if (type === 'pension' || type === 'pension_izoku') return COLOR.pension;
   if (type?.startsWith('kenpo')) return COLOR.kenpo;
   if (type === 'kaigo_hoken') return COLOR.kaigo;
   if (type === 'jinsho') return COLOR.jinsho;
@@ -30,7 +30,7 @@ export function colorOf(type) {
 }
 export const shortLabel = (type) => ({
   jibai: '自賠責', nini: '任意保険', rosai_ryoyo: '労災 療養', rosai_kyugyo: '労災 休業', rosai_shogai: '労災 障害',
-  rosai_izoku: '労災 遺族', rosai_sosai: '労災 葬祭', rosai_kaigo: '労災 介護', pension: '年金', kenpo_ryoyo: '健保 療養',
+  rosai_izoku: '労災 遺族', rosai_sosai: '労災 葬祭', rosai_kaigo: '労災 介護', pension: '障害年金', pension_izoku: '遺族年金', kenpo_ryoyo: '健保 療養',
   kenpo_shobyo: '健保 傷病手当金', kenpo_maiso: '健保 埋葬料', kaigo_hoken: '介護保険', social_unspecified: '社会保険',
   jinsho: '人傷', jinsho_jibai_recovery: '人傷の自賠責回収', non_deductible: '控除しない',
 }[type] || BENEFITS[type]?.label || type);

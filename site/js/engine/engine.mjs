@@ -77,7 +77,10 @@ export const BENEFITS = {
   rosai_izoku:      { label: '労災 遺族（補償）年金・一時金（受給権者の分だけ）', group: ippitsuCover, timing: 'tort', social: true, order: 'before', payer: '国（労災）', issues: ['U1'], cases: ['S50-10-24', 'H05-03-24', 'H27-03-04'] },
   rosai_sosai:      { label: '労災 葬祭料（葬祭給付）', group: 'funeral', timing: 'tort', social: true, order: 'before', payer: '国（労災）', cases: ['S62-07-10'] },
   rosai_kaigo:      { label: '労災 介護（補償）給付', group: 'care', timing: 'tort', social: true, order: 'before', payer: '国（労災）', cases: ['S62-07-10'] },
-  pension:          { label: '障害・遺族の基礎年金・厚生年金（支給確定分）', group: NEGATIVE, timing: 'tort', social: true, order: 'U9', payer: '国（年金）', issues: ['U9'], cases: ['H05-03-24', 'H11-10-22', 'H22-10-15', 'H27-03-04', 'R08-12-18'] },
+  // 障害年金：給付の額のうち第三者の過失割合・減額非対象部分の割合に相当する額を控除（＝減額の前に控除。最判令和8年12月18日）
+  pension:          { label: '障害基礎年金・障害厚生年金（支給確定分）', group: NEGATIVE, timing: 'tort', social: true, order: 'after', payer: '国（年金）', cases: ['H05-03-24', 'H11-10-22', 'H22-10-15', 'H27-03-04', 'R08-12-18'] },
+  // 遺族年金：減額の前後は U9（初期値は障害年金と同じ扱い）
+  pension_izoku:    { label: '遺族基礎年金・遺族厚生年金・共済の遺族年金（支給確定分。受給権者の分だけ）', group: NEGATIVE, timing: 'tort', social: true, order: 'U9', payer: '国・共済（遺族年金）', issues: ['U9'], cases: ['S50-10-24', 'H05-03-24', 'H16-12-20', 'H27-03-04', 'R08-12-18'] },
   kenpo_ryoyo:      { label: '健保・国保 療養の給付・高額療養費等', group: 'medical', timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: ['H17-06-02'] },
   kenpo_shobyo:     { label: '健保 傷病手当金', group: ['kyugyo', 'negative'], timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: [] },
   kenpo_maiso:      { label: '健保・国保 埋葬料・葬祭費', group: 'funeral', timing: 'U6', social: true, order: 'U2', payer: '健康保険者', issues: ['U2', 'U6'], cases: ['H17-06-02'] },
@@ -205,9 +208,10 @@ export function compute(input, options = {}) {
 
     if (b.social) {
       // order：before＝控除前相殺（減額してから控除）／after＝控除後相殺（控除してから減額）
-      //   U2 は 案A＝控除前相殺、案B＝控除後相殺。U9 は 案A＝減額の前に控除（控除後相殺。最判令和8年12月18日）、案B＝減額の後に控除（控除前相殺）
+      //   障害年金は after（最判令和8年12月18日）。U2 は 案A＝控除前相殺、案B＝控除後相殺。
+      //   U9（遺族年金）は 案A＝減額の前に控除（控除後相殺。障害年金と同じ扱い）、案B＝減額の後に控除（控除前相殺）
       const ORDER = { U2: { A: 'before', B: 'after' }, U9: { A: 'after', B: 'before' } };
-      const order = b.order === 'before' ? 'before' : ORDER[b.order][opt[b.order]];
+      const order = b.order === 'before' || b.order === 'after' ? b.order : ORDER[b.order][opt[b.order]];
       const timing = b.timing === 'tort' ? 'tort' : (opt[b.timing] === 'B' ? 'payment' : 'tort');
       // 控除後相殺（減額の前に控除）なら、給付額 ×（1 − 素因減額）×（1 − 過失割合）だけ請求権が減る（保険者の代位額も同じ）
       const effective = order === 'after' ? rnd(p.amount * (1 - pre) * (1 - neg)) : p.amount;
