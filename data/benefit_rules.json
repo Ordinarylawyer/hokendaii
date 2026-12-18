@@ -257,11 +257,11 @@
         "POSITIVE",
         "SOLATIUM"
       ],
-      "negligence_order": "OPEN:U9",
+      "negligence_order": "before_reduction（給付額 ×（1−素因減額）×（1−過失割合）を控除。R08-12-18。U9 案A）",
       "application": "principal_only",
       "filled_at": "tort_time",
       "future_payments": "confirmed_only",
-      "subrogation": "実装前に国民年金法・厚生年金保険法の代位条文を確認",
+      "subrogation": "国民年金法22条1項・厚生年金保険法40条1項（R08-12-18 の林補足意見・沖野補足意見が言及）",
       "open_issue": "U9",
       "basis": [
         {
@@ -272,6 +272,11 @@
         {
           "type": "holding",
           "ref": "H22-09-13"
+        },
+        {
+          "type": "holding",
+          "ref": "R08-12-18",
+          "point": "給付の額のうち第三者の過失割合・減額非対象部分の割合に相当する価額を控除"
         }
       ],
       "note": ""
@@ -281,7 +286,7 @@
       "payer": "厚生年金",
       "benefit": "遺族厚生年金",
       "deductible_from": "NEGATIVE",
-      "negligence_order": "OPEN:U9",
+      "negligence_order": "before_reduction（R08-12-18 の趣旨による。U9 案A）",
       "application": "principal_only",
       "filled_at": "tort_time",
       "per_recipient": true,
@@ -440,7 +445,7 @@
       "payer": "国家公務員共済・地方公務員共済",
       "benefit": "遺族年金",
       "deductible_from": "NEGATIVE",
-      "negligence_order": "OPEN:U9",
+      "negligence_order": "before_reduction（R08-12-18 の趣旨による。U9 案A）",
       "application": "principal_only",
       "filled_at": "tort_time",
       "per_recipient": true,
@@ -462,7 +467,7 @@
       "payer": "国民年金",
       "benefit": "遺族基礎年金",
       "deductible_from": "NEGATIVE",
-      "negligence_order": "OPEN:U9",
+      "negligence_order": "before_reduction（R08-12-18 の趣旨による。U9 案A）",
       "application": "principal_only",
       "filled_at": "tort_time",
       "per_recipient": true,

@@ -53,7 +53,7 @@ const PAY_HINT = {};
 function initPayHints() {
   PAY_HINT.jinsho = `人傷会社から払われた額は、人傷一括払で加害者側の分（自賠責の分など）を含めて払われたときも、全額をここに入れます。「人身傷害保険」欄に人傷保険金額を入れておくと、累計がそれを超えた分は自賠責保険金の立替払として全額を控除し、遅延損害金から先に充当します（${caseLink('R05-10-16')}）。保険金額までの分は裁判基準差額説で計算します（${caseLink('H24-02-20')}）。被保険者が亡くなったときの人傷保険金は相続財産に属するので（${caseLink('R07-10-30')}）、相続人ごとに入れるときは相続分で分けた額を入れます。`;
   PAY_HINT.jinsho_jibai_recovery = `人傷会社が支払の後に自賠責から回収した額です。被害者の請求額からは引きません（${caseLink('R04-03-24')}）。人傷会社の加害者への求償額の計算にだけ使い、人傷会社が代位取得した請求権の額から引きます（${caseLink('R08-12-15')}）。`;
-  PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。遺族年金は受給権者の分だけです（${caseLink('S50-10-24')}）。`;
+  PAY_HINT.pension = `口頭弁論終結時までに支給が確定した分だけを入れます（${caseLink('H05-03-24')}）。遺族年金は受給権者の分だけです（${caseLink('S50-10-24')}）。給付の額のうち第三者の過失割合・素因減額をしない部分の割合に相当する額を控除します（減額の前に控除するのと同じ。${caseLink('R08-12-18')}。U9 案A）。`;
 }
 const APPLICATION = {
   legal: '法定充当（遅延損害金 → 元本）',
@@ -1503,7 +1503,7 @@ function issueList(v) {
   const other = DATA.issues.filter((u) => !v.relevant.has(u.id));
   return `${rel.length ? table(rel) : '<p class="hint">この事例に関係する未解決の論点はありません。</p>'}
   ${other.length ? `<details class="others"><summary>この事例に関係しない論点（${other.length}件）</summary>${table(other)}</details>` : ''}
-  <p class="hint">判決待ちの事件：${DATA.pending.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.caseNo)}</a>（${esc(p.date)}）`).join('、')}（最高裁判所「開廷期日情報」）。データの時点：${esc(DATA.asOf)}。</p>`;
+  <p class="hint">${DATA.pending.length ? `判決待ちの事件：${DATA.pending.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.caseNo)}</a>（${esc(p.date)}）`).join('、')}（最高裁判所「開廷期日情報」）。` : ''}データの時点：${esc(DATA.asOf)}。</p>`;
 }
 
 function reportUrl(v) {
