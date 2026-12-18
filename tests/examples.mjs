@@ -67,6 +67,14 @@ t('年金を減額の前に控除（U9 案A）と後に控除（案B）。自賠
   s.options.U9 = 'B';
   assert.equal(run(s).r.principal, 13899528 - 2400000);
 });
+t('最判令和8年12月18日：障害年金は、給付額のうち第三者の過失割合・減額しない部分の割合に相当する額を控除する（U9 案A）', () => {
+  const s = stateFromExample(EXAMPLES.find((e) => e.id === 'R08-12-18'));
+  assert.equal(s.options.U9, 'A');
+  assert.equal(run(s).r.principal, 15184946 - Math.round(4861426 * 0.95 * 0.8));   // 486万1426円 × 95% × 80% ＝ 369万4684円を控除
+  assert.equal(run(s).r.principal, Math.round((2467316 + 17512876 - 4861426) * 0.8 * 0.95));   // 控除してから減額するのと同じ
+  s.options.U9 = 'B';
+  assert.equal(run(s).r.principal, 15184946 - 4861426);   // 判決が採らなかった案（減額の後に全額控除）
+});
 t('自賠責の充当の方法による違い（設例の説明の数字）', () => {
   const s = stateFromExample(EXAMPLES.find((e) => e.id === 'common-jibai'));
   assert.equal(s.options.application, 'principal_waive', '設例は初期値の元本充当＋遅延損害金免除');
