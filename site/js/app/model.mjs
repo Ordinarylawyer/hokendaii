@@ -8,7 +8,7 @@ import { EXAMPLE_DETAILS } from './examples-detail.mjs';
 import { emptyProperty, TOTAL_LOSS_MODES, propertyInUse, PROP_KINDS, propertyOf } from './property.mjs';
 import { emptyDeath, HEIR_SHAPE, HEIR_MAX, deathActive, heirState, estateState, shareCheck, parseShare, byShare } from './heirs.mjs';
 
-export const VERSION = 2;   // 2：U8 の初期値を案B に（最判令和8年12月15日）
+export const VERSION = 3;   // 2：U8 の初期値を案B に（最判令和8年12月15日）。3：年金を障害年金と遺族年金に分けた
 
 export function emptyState() {
   return {
@@ -238,7 +238,7 @@ const POSITION = {
   U2: { A: '健康保険・介護保険の給付は過失相殺後の損害額から控除', B: '健康保険・介護保険の給付は過失相殺前の損害額から控除' },
   U6: { A: '健康保険・介護保険の給付は不法行為の時に填補されたものとして計算', B: '健康保険・介護保険の給付は給付の時に填補されたものとして計算' },
   U8: { A: '人身傷害保険会社が自賠責保険から受領した額は代位請求の額から控除しない', B: '人身傷害保険会社が自賠責保険から受領した額は、代位取得した損害賠償請求権の額から控除（最判令和8年12月15日）' },
-  U9: { A: '障害基礎年金・障害厚生年金（遺族年金も）は過失相殺・素因減額の前に控除（最判令和8年12月18日）', B: '障害基礎年金・障害厚生年金（遺族年金も）は過失相殺・素因減額の後に控除' },
+  U9: { A: '遺族年金は過失相殺・素因減額の前に控除（障害年金についての最判令和8年12月18日と同じ扱い）', B: '遺族年金は過失相殺・素因減額の後に控除' },
   U10: { A: '労災の療養給付は治療費にのみ充当', B: '労災の療養給付は治療費のほか入院雑費・付添看護費・通院交通費等の療養関連費にも充当' },
   U11: { A: '保険金支払日の翌日から', B: '保険金支払日から', C: '請求日（訴状送達日）の翌日から', D: '事故日から' },
   U12: { A: '介護保険の給付は支給が確定した分だけを控除', B: '介護保険の将来の給付見込額も控除' },
@@ -268,7 +268,7 @@ export function relevantIssueIds(state) {
   if (careBenefitOf(state) > 0) ids.add('U12');
   if (has('jinsho') && social) ids.add('U7');
   if (has('jinsho_jibai_recovery')) ids.add('U8');
-  if (has('pension') && (neg || pre)) ids.add('U9');
+  if (has('pension_izoku') && (neg || pre)) ids.add('U9');
   if (has('rosai_ryoyo')) ids.add('U10');
   if (social || has('jinsho')) ids.add('U11');
   if (amount(state.property?.insurance?.paid) > 0) ids.add('U13');
@@ -412,6 +412,11 @@ export function normalize(obj) {
     niniKind: p?.niniKind === 'treatment' ? 'treatment' : 'other',
     heir: typeof p?.heir === 'string' && /^[\w-]{0,20}$/.test(p.heir) ? p.heir : '',   // 死亡事案：その相続人だけが受けた給付（遺族年金など）。'' は被相続人の分（相続分で分ける）
   })) : [];
+  // 版2までの「障害・遺族の年金」は、受取人を決めたもの・備考に遺族とあるもの・死亡事案のものを遺族年金に分ける（版3から別の種類）
+  if (!(Number(obj.version) >= 3)) {
+    const death = deathActive(s);
+    for (const p of s.payments) if (p.type === 'pension' && (p.heir || death || /遺族/.test(p.note))) p.type = 'pension_izoku';
+  }
   if (!s.death.heirs.length) for (const p of s.payments) p.heir = '';
   return s;
 }
