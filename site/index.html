@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hokendaii　交通事故 各種保険代位・求償関係計算機</title>
+<title>hokendaii ― 交通事故 各種保険代位・求償関係計算機</title>
 <meta name="description" content="交通事故の損害賠償で、自賠責・任意保険・労災・公的年金・健康保険・介護保険・人身傷害保険の充当・代位・求償の関係を、最高裁判例に沿って計算し、図で示します。未解決の論点は案を切り替えて比べられます。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -26,7 +26,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="favicon.svg" alt="" width="34" height="34"><span>hokendaii<small>交通事故 各種保険代位・求償関係計算機</small></span></div>
+  <h1 class="brand"><img src="favicon.svg" alt="" width="34" height="34"><span>hokendaii<small>交通事故 各種保険代位・求償関係計算機</small></span></h1>
   <div class="right noprint">
     <a class="btn light" href="https://github.com/Ordinarylawyer/hokendaii/blob/main/docs/spec.md" target="_blank" rel="noopener noreferrer" title="判例の整理・未解決の論点・計算の手順">計算の考え方</a>
     <button class="btn light" data-act="load">JSON を読み込む</button>
@@ -42,9 +42,22 @@
   <div id="form" class="form-col"><noscript>JavaScript を有効にしてください。</noscript></div>
   <div class="result-col"><section class="card result"><h2>結果</h2><div id="result"></div></section></div>
 </main>
-<section class="site-about" aria-labelledby="site-about-h">
+<section class="site-about" aria-labelledby="site-about-h" itemscope itemtype="https://schema.org/WebApplication">
+  <meta itemprop="name" content="hokendaii 交通事故 各種保険代位・求償関係計算機">
+  <meta itemprop="url" content="https://ordinarylawyer.github.io/hokendaii/">
+  <meta itemprop="applicationCategory" content="BusinessApplication">
+  <meta itemprop="operatingSystem" content="All">
+  <meta itemprop="inLanguage" content="ja">
+  <meta itemprop="isAccessibleForFree" content="true">
+  <span itemprop="offers" itemscope itemtype="https://schema.org/Offer"><meta itemprop="price" content="0"><meta itemprop="priceCurrency" content="JPY"></span>
+  <nav aria-label="パンくずリスト">
+    <ol class="site-crumbs" itemscope itemtype="https://schema.org/BreadcrumbList">
+      <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="https://ordinarylawyer.github.io/" target="_blank" rel="noopener noreferrer"><span itemprop="name">民事実務の Web アプリ</span></a><meta itemprop="position" content="1"></li>
+      <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">hokendaii 交通事故 各種保険代位・求償関係計算機</span><meta itemprop="item" content="https://ordinarylawyer.github.io/hokendaii/"><meta itemprop="position" content="2"></li>
+    </ol>
+  </nav>
   <h2 id="site-about-h">このアプリについて</h2>
-  <p>交通事故の人身損害について、費目ごとの損害額・過失割合・素因減額・既払金（保険給付）を入れると、最高裁判例に沿って次のものを計算し、図で示す Web アプリです。</p>
+  <p itemprop="description">交通事故の人身損害について、費目ごとの損害額・過失割合・素因減額・既払金（保険給付）を入れると、最高裁判例に沿って次のものを計算し、図で示す Web アプリです。</p>
   <ul>
     <li>被害者が加害者に請求できる残額（元本・弁護士費用・遅延損害金）</li>
     <li>労災（国）・年金（国）・健康保険者・市町村（介護保険）・人身傷害保険会社が代位して取得する額（求償の額）</li>
